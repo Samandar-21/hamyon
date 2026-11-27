@@ -1,6 +1,6 @@
 import { getTelegramInitData } from "./telegram";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://hamyon-ocfv.onrender.com";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://hamyon-acc2.onrender.com";
 
 let cachedToken = "";
 

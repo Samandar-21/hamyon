@@ -1202,9 +1202,9 @@
 
   <script>
     // State
-    const API_BASE_URL = window.location.origin.includes("localhost") || window.location.origin.includes("127.0.0.1")
+    const API_BASE_URL = (window.location.origin.includes("localhost") || window.location.origin.includes("127.0.0.1") || window.location.origin.includes("onrender.com"))
       ? window.location.origin
-      : "https://hamyon-ocfv.onrender.com";
+      : "https://hamyon-acc2.onrender.com";
     let authToken = localStorage.getItem('hamyon_token') || '';
     let currentUser = null;
     let authMode = 'login'; // 'login' | 'register'

@@ -518,7 +518,7 @@ def api_admin_bot_health(authorization: Optional[str] = Header(None)):
         "total_registered_users": user_count,
         "webhook": "Long Polling (Barqaror)",
         "api_server": "FastAPI uvicorn v0.54.0",
-        "mini_app_url": "https://hamyon-tan.vercel.app"
+        "mini_app_url": os.environ.get("TELEGRAM_WEBAPP_URL", "https://hamyon-acc2.onrender.com")
     }
 
 

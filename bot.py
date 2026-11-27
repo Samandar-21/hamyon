@@ -44,8 +44,8 @@ EXPENSE_CATEGORIES = [
 ]
 INCOME_CATEGORIES = ["Ish haqi", "Biznes", "Sovg‘a", "Qo‘shimcha daromad", "Boshqa"]
 
-DEFAULT_BOT_TOKEN = "9158980244:AAEs0W8gufdMh-IDECykMHShv9p2e-3PGIo"
-DEFAULT_WEBAPP_URL = "https://hamyon-tan.vercel.app"
+DEFAULT_BOT_TOKEN = ""
+DEFAULT_WEBAPP_URL = "https://hamyon-acc2.onrender.com"
 
 
 def _sync_to_render(tg_id: str, name: str, phone: str = "", username: str = "") -> None:
@@ -53,7 +53,7 @@ def _sync_to_render(tg_id: str, name: str, phone: str = "", username: str = "") 
     try:
         import urllib.request
         import json
-        api_url = os.environ.get("RENDER_API_URL", "https://hamyon-ocfv.onrender.com").rstrip("/")
+        api_url = os.environ.get("RENDER_API_URL", "https://hamyon-acc2.onrender.com").rstrip("/")
         req_data = json.dumps({
             "telegram_id": str(tg_id),
             "phone_number": str(phone or ""),

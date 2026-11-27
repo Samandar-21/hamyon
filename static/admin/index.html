@@ -454,7 +454,9 @@
 
   <!-- SCRIPT LOGIC -->
   <script>
-    const API_BASE = "https://hamyon-ocfv.onrender.com";
+    const API_BASE = (window.location.origin.includes("localhost") || window.location.origin.includes("127.0.0.1") || window.location.origin.includes("onrender.com"))
+      ? window.location.origin
+      : "https://hamyon-acc2.onrender.com";
     let adminToken = localStorage.getItem("hamyon_admin_jwt");
     let currentTab = "dashboard";
     let rawTransactions = [];
