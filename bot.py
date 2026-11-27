@@ -1,0 +1,692 @@
+import os
+import sys
+import logging
+import urllib.parse
+from datetime import date
+from urllib.parse import urlparse
+
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    MenuButtonWebApp,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
+    Update,
+    WebAppInfo,
+)
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    ConversationHandler,
+    MessageHandler,
+    filters,
+)
+
+import db
+from wallet_analytics import build_daily_digest, get_dashboard_metrics
+from wallet_utils import parse_amount, parse_quick_entry
+
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO
+)
+logger = logging.getLogger(__name__)
+
+# Suhbat holatlari (Conversation states)
+REG_NAME, REG_PHONE = range(10, 12)
+SELECT_TYPE, ENTER_AMOUNT, SELECT_CATEGORY, ENTER_NOTE = range(4)
+
+EXPENSE_CATEGORIES = [
+    "Oziq-ovqat", "Transport", "Uy", "Kommunal", "Xaridlar",
+    "Sog‘liq", "Ta’lim", "Ko‘ngilochar", "Boshqa",
+]
+INCOME_CATEGORIES = ["Ish haqi", "Biznes", "Sovg‘a", "Qo‘shimcha daromad", "Boshqa"]
+
+DEFAULT_BOT_TOKEN = ""
+DEFAULT_WEBAPP_URL = "https://hamyon-tan.vercel.app"
+
+
+def _sync_to_render(tg_id: str, name: str, phone: str = "", username: str = "") -> None:
+    """Render API bazasiga ham foydalanuvchini yuboradi (Mini App va onlayn server ko'rishi uchun)."""
+    try:
+        import urllib.request
+        import json
+        api_url = os.environ.get("RENDER_API_URL", "https://hamyon-ocfv.onrender.com").rstrip("/")
+        req_data = json.dumps({
+            "telegram_id": str(tg_id),
+            "phone_number": str(phone or ""),
+            "first_name": str(name or ""),
+            "username": str(username or "")
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{api_url}/api/users/register",
+            data=req_data,
+            headers={"Content-Type": "application/json", "User-Agent": "HAMYON_Bot"},
+            method="POST"
+        )
+        urllib.request.urlopen(req, timeout=5)
+    except Exception as e:
+        logger.debug(f"Render user sync warning: {e}")
+
+
+def _webapp_url(user_id: str | None = None, user_name: str | None = None) -> str:
+    url = os.environ.get("TELEGRAM_WEBAPP_URL", "").strip() or DEFAULT_WEBAPP_URL
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        url = DEFAULT_WEBAPP_URL
+
+    params = []
+    if user_id:
+        params.append(f"uid={urllib.parse.quote(str(user_id))}")
+    if user_name:
+        params.append(f"name={urllib.parse.quote(str(user_name))}")
+
+    if params:
+        sep = "&" if "?" in url else "?"
+        return f"{url}{sep}{'&'.join(params)}"
+    return url
+
+
+def _main_reply_keyboard(user_name: str | None = None, user_id: str | None = None):
+    url = _webapp_url(user_id=user_id, user_name=user_name)
+    label = f"📱 {user_name or 'HAMYON'} (Mini App)"
+    return ReplyKeyboardMarkup(
+        [
+            [KeyboardButton(label, web_app=WebAppInfo(url=url))],
+            [KeyboardButton("💰 Balans"), KeyboardButton("🧾 Oxirgi amallar")],
+            [KeyboardButton("➕ Yangi operatsiya"), KeyboardButton("🌙 Kunlik hisobot")],
+        ],
+        resize_keyboard=True,
+    )
+
+
+def _start_inline_keyboard(user_name: str | None = None, user_id: str | None = None):
+    url = _webapp_url(user_id=user_id, user_name=user_name)
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 HAMYON Mini App-ni ochish", web_app=WebAppInfo(url=url))],
+        [
+            InlineKeyboardButton("💰 Balans", callback_data="btn:balance"),
+            InlineKeyboardButton("🧾 Oxirgi amallar", callback_data="btn:recent"),
+        ],
+    ])
+
+
+async def setup_webapp_menu(app: Application) -> None:
+    try:
+        url = _webapp_url()
+        if url:
+            await app.bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="HAMYON",
+                    web_app=WebAppInfo(url=url),
+                )
+            )
+    except Exception as e:
+        logger.warning(f"Menu tugmasini o'rnatishda ogohlantirish: {e}")
+
+
+# ---------------------------------------------------------------------------
+# 1. RO'YXATDAN O'TISH TIZIMI (REGISTRATION SYSTEM)
+# ---------------------------------------------------------------------------
+async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """
+    /start bosilganda:
+    1. Foydalanuvchining ro'yxatdan o'tganligini bazadan tekshiradi.
+    2. Agar ro'yxatdan o'tgan bo'lsa -> Dublikat ochmasdan asosiy menyu va Web App tugmasini chiqaradi.
+    3. Yangi bo'lsa -> Ism va ixtiyoriy telefon raqam so'rab ro'yxatga oladi.
+    """
+    user = update.effective_user
+    if not user:
+        return ConversationHandler.END
+
+    tg_id = str(user.id)
+    existing_user = db.get_user(tg_id)
+
+    # 1. MAVJUD FOYDALANUVCHI
+    if existing_user:
+        db.update_user_activity(tg_id)
+        if existing_user.get("status") == "blocked":
+            await update.effective_message.reply_text("🔒 Sizning hisobingiz bloklangan. Iltimos, administratorga murojaat qiling.")
+            return ConversationHandler.END
+
+        name = existing_user.get("first_name") or user.first_name or user.username or ""
+        _sync_to_render(tg_id, name, username=user.username or "")
+        await update.effective_message.reply_text(
+            f"👋 *Qaytganingiz bilan, {name}!*\n\n"
+            f"HAMYON hisobingiz faol holatda. Sizning barcha ma'lumotlaringiz xavfsiz saqlanmoqda.\n\n"
+            f"⚡ *Tezkor kiritish:* Shunchaki xabar yuboring:\n"
+            f"• `45000 tushlik` (chiqim)\n"
+            f"• `25k taksi` (chiqim)\n"
+            f"• `+3.5m oylik` (kirim)\n"
+            f"• Click/Payme SMS xabarlari\n\n"
+            f"👇 *Quyidagi tugmalar orqali boshqaring:*",
+            reply_markup=_main_reply_keyboard(name, user_id=tg_id),
+            parse_mode="Markdown",
+        )
+        return ConversationHandler.END
+
+    # 2. YANGI FOYDALANUVCHI - ISMNI SO'RASH
+    context.user_data.clear()
+    default_name = user.first_name or ""
+    keyboard = []
+    if default_name:
+        keyboard.append([InlineKeyboardButton(f"👤 «{default_name}» ismidan foydalanish", callback_data="use_tg_name")])
+
+    await update.effective_message.reply_text(
+        "👋 *Assalomu alaykum! HAMYON tizimiga xush kelibsiz.*\n\n"
+        "Shaxsiy moliya va kirim-chiqimlaringizni qulay yuritish uchun ro‘yxatdan o‘tishni boshlaymiz.\n\n"
+        "✍️ *Iltimos, ismingizni yozib yuboring:*",
+        reply_markup=InlineKeyboardMarkup(keyboard) if keyboard else None,
+        parse_mode="Markdown",
+    )
+    return REG_NAME
+
+
+async def reg_name_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Telegram ismidan foydalanish tugmasi bosilganda."""
+    query = update.callback_query
+    await query.answer()
+    user = update.effective_user
+    name = (user.first_name or user.username or "").strip()
+    context.user_data["reg_name"] = name
+    await query.edit_message_text(f"✅ Ism qabul qilindi: *{name}*", parse_mode="Markdown")
+    return await _ask_phone_step(query.message, context, name)
+
+
+async def reg_name_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Ism matn ko'rinishida yozilganda."""
+    text = update.effective_message.text.strip()
+    if len(text) < 2:
+        await update.effective_message.reply_text("Iltimos, ismingizni to‘liqroq yozing:")
+        return REG_NAME
+
+    name = text[:50]
+    context.user_data["reg_name"] = name
+    return await _ask_phone_step(update.effective_message, context, name)
+
+
+async def _ask_phone_step(target_msg, context: ContextTypes.DEFAULT_TYPE, name: str) -> int:
+    """Telefon raqamni so'rash bosqichi (Ulashish ixtiyoriy)."""
+    phone_keyboard = ReplyKeyboardMarkup(
+        [
+            [KeyboardButton("📞 Telefon raqamni ulashish", request_contact=True)],
+            [KeyboardButton("➡️ O‘tkazib yuborish")],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+    )
+
+    await target_msg.reply_text(
+        f"Ajoyib, *{name}*! Endi telefon raqamingizni ulashing.\n\n"
+        f"💡 _Telefon raqamni ulashish **ixtiyoriy** bo‘lib, hisobingiz xavfsizligi va parolsiz tiklash uchun kerak._\n\n"
+        f"Pastdagi tugmalardan birini tanlang:",
+        reply_markup=phone_keyboard,
+        parse_mode="Markdown",
+    )
+    return REG_PHONE
+
+
+async def reg_phone_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Telefon raqam ulashilganda yoki o'tkazib yuborilganda akkauntni yaratish."""
+    msg = update.effective_message
+    user = update.effective_user
+    name = context.user_data.get("reg_name") or user.first_name or user.username or ""
+
+    phone = ""
+    if msg.contact and msg.contact.phone_number:
+        phone = msg.contact.phone_number
+        if not phone.startswith("+"):
+            phone = "+" + phone
+    elif msg.text:
+        text = msg.text.strip()
+        if text not in ["➡️ O‘tkazib yuborish", "skip", "/skip", "o'tkazish", "otkazish"]:
+            cleaned = text.replace(" ", "").replace("-", "")
+            if (cleaned.startswith("+998") or cleaned.startswith("998") or cleaned.startswith("8")) and len(cleaned) >= 9:
+                phone = cleaned if cleaned.startswith("+") else "+" + cleaned
+
+    # BAZADA YAGONA FOYDALANUVCHI AKKAUNTINI YARATISH (Dublikatsiz)
+    db.register_or_update_user(
+        telegram_id=str(user.id),
+        phone_number=phone,
+        first_name=name,
+        last_name=user.last_name or "",
+        username=user.username or "",
+    )
+
+    context.user_data.clear()
+    _sync_to_render(str(user.id), name, phone=phone, username=user.username or "")
+
+    # Muvaffaqiyatli ro'yxatdan o'tish xabari va Telegram Web App tugmasi
+    phone_display = phone if phone else "Ko‘rsatilmadi (ixtiyoriy)"
+    await msg.reply_text(
+        f"🎉 *Tabriklaymiz, {name}!*\n\n"
+        f"Siz HAMYON tizimida muvaffaqiyatli ro‘yxatdan o‘tdingiz.\n"
+        f"📱 Telefon: `{phone_display}`\n"
+        f"🆔 Telegram ID: `{user.id}`\n\n"
+        f"Endi botda kiritgan xarajatlaringiz **Mini App**da, "
+        f"Mini App'da kiritganingiz esa botda bir zumda aks etadi! 🚀",
+        reply_markup=_main_reply_keyboard(name, user_id=str(user.id)),
+        parse_mode="Markdown",
+    )
+
+    # Shuningdek Inline Web App tugmasi
+    await msg.reply_text(
+        "👇 Pastdagi tugma orqali shaxsiy moliyaviy panelingizni oching:",
+        reply_markup=_start_inline_keyboard(name, user_id=str(user.id)),
+    )
+
+    return ConversationHandler.END
+
+
+# ---------------------------------------------------------------------------
+# 2. MOLIYAVIY OPERATSIYALAR VA TRANZAKSIYALAR
+# ---------------------------------------------------------------------------
+async def balance_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user:
+        return
+
+    tg_id = str(user.id)
+    if not db.user_exists(tg_id):
+        await update.effective_message.reply_text("Iltimos, avval /start buyrug‘i orqali ro‘yxatdan o‘ting.")
+        return
+
+    name = user.first_name or user.username or ""
+    df = db.load_data(user_id=tg_id)
+    metrics = get_dashboard_metrics(df)
+
+    await update.effective_message.reply_text(
+        "💰 *Sizning umumiy balansingiz:*\n\n"
+        f"💵 *Sof balans:* {metrics['balance']:,.0f} so‘m\n"
+        f"📈 *Jami kirim:* {metrics['total_income']:,.0f} so‘m\n"
+        f"📉 *Jami chiqim:* {metrics['total_expense']:,.0f} so‘m\n\n"
+        f"📅 *Joriy oy bo‘yicha:*\n"
+        f"• Kirim: {metrics['month_income']:,.0f} so‘m\n"
+        f"• Chiqim: {metrics['month_expense']:,.0f} so‘m",
+        reply_markup=_start_inline_keyboard(name, user_id=tg_id),
+        parse_mode="Markdown",
+    )
+
+
+async def recent_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user:
+        return
+
+    tg_id = str(user.id)
+    if not db.user_exists(tg_id):
+        await update.effective_message.reply_text("Iltimos, avval /start buyrug‘i orqali ro‘yxatdan o‘ting.")
+        return
+
+    df = db.load_data(user_id=tg_id).head(5)
+    if df.empty:
+        await update.effective_message.reply_text("Hozircha sizda operatsiyalar mavjud emas. Masalan: `35000 tushlik` deb yuboring.")
+        return
+
+    lines = ["🧾 *Oxirgi operatsiyalaringiz:*\n"]
+    for _, row in df.iterrows():
+        sign = f"+{row['income']:,.0f}" if row['income'] > 0 else f"−{row['expense']:,.0f}"
+        cat = row.get("category") or "Boshqa"
+        desc = row.get("description") or cat
+        lines.append(f"• `{row['tx_date']}` | {cat} ({desc}) | *{sign} so‘m*")
+
+    await update.effective_message.reply_text(
+        "\n".join(lines),
+        reply_markup=_start_inline_keyboard(user.first_name, user_id=tg_id),
+        parse_mode="Markdown",
+    )
+
+
+async def quick_entry_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Matnli tezkor operatsiyalarni (Click/Payme SMS, 45000 tushlik) foydalanuvchiga bog'lab saqlash."""
+    user = update.effective_user
+    if not user:
+        return
+
+    tg_id = str(user.id)
+    text = update.effective_message.text.strip() if update.effective_message and update.effective_message.text else ""
+
+    if not db.user_exists(tg_id):
+        await update.effective_message.reply_text("Iltimos, avval /start buyrug‘i orqali ro‘yxatdan o‘ting.")
+        return
+
+    parsed = parse_quick_entry(text)
+    if not parsed or parsed["amount"] <= 0:
+        await update.effective_message.reply_text(
+            "Kiritish formatini tushunmadim 🤔\n\n"
+            "Misollar:\n"
+            "• `45000 tushlik` (chiqim)\n"
+            "• `25k taksi` (chiqim)\n"
+            "• `+3.5m oylik` (kirim)\n"
+            "• Yoki Click/Payme SMS xabarlarini to‘g‘ridan-to‘g‘ri yuboring.",
+            parse_mode="Markdown",
+        )
+        return
+
+    tx_type = parsed["type"]
+    amount = parsed["amount"]
+    category = parsed["category"]
+    description = parsed["description"]
+
+    income = amount if tx_type == "income" else 0.0
+    expense = amount if tx_type == "expense" else 0.0
+    source = "Telegram SMS" if parsed.get("is_sms") else "Telegram Quick"
+
+    # Tranzaksiyani bevosita bitta umumiy PostgreSQL/SQLite bazasiga foydalanuvchi ID si bilan saqlash
+    tx_id = db.add_transaction(
+        user_id=tg_id,
+        tx_date=date.today().isoformat(),
+        description=description,
+        category=category,
+        income=income,
+        expense=expense,
+        source=source,
+    )
+
+    if not tx_id:
+        await update.effective_message.reply_text("⚠️ Ushbu operatsiya avval kiritilgan (takroriy).")
+        return
+
+    sign = "↗ Kirim" if tx_type == "income" else "↘ Chiqim"
+    keyboard = [
+        [
+            InlineKeyboardButton("✏️ Kategoriya", callback_data=f"editcat:{tx_id}:{tx_type}"),
+            InlineKeyboardButton("❌ Bekor qilish", callback_data=f"undo:{tx_id}"),
+        ],
+        [
+            InlineKeyboardButton("📱 Mini App-da ko‘rish", web_app=WebAppInfo(url=_webapp_url(user_id=tg_id, user_name=user.first_name))),
+        ]
+    ]
+
+    await update.effective_message.reply_text(
+        f"✅ *Operatsiya saqlandi!*\n\n"
+        f"🔹 *Turi:* {sign}\n"
+        f"💰 *Summa:* {amount:,.0f} so‘m\n"
+        f"🏷 *Kategoriya:* {category}\n"
+        f"📝 *Izoh:* {description or '-'}\n\n"
+        f"_Bu ma'lumot Mini App'ingizda ham bir zumda aks etdi._",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode="Markdown",
+    )
+
+
+async def undo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    user = update.effective_user
+    if not user:
+        return
+
+    await query.answer()
+    tx_id = int(query.data.split(":", 1)[1])
+    success = db.delete_transaction(user_id=str(user.id), tx_id=tx_id)
+
+    if success:
+        await query.edit_message_text("❌ Operatsiya bekor qilindi va bazangizdan o‘chirildi.")
+    else:
+        await query.edit_message_text("⚠️ Operatsiya topilmadi yoki avval o‘chirilgan.")
+
+
+async def edit_category_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    parts = query.data.split(":")
+    tx_id = int(parts[1])
+    tx_type = parts[2] if len(parts) > 2 else "expense"
+
+    categories = EXPENSE_CATEGORIES if tx_type == "expense" else INCOME_CATEGORIES
+    keyboard = [
+        [InlineKeyboardButton(c, callback_data=f"setcat:{tx_id}:{c}")]
+        for c in categories
+    ]
+
+    await query.edit_message_text(
+        "Kategoriyani tanlang:",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+
+
+async def set_category_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    user = update.effective_user
+    if not user:
+        return
+
+    await query.answer()
+    parts = query.data.split(":")
+    tx_id = int(parts[1])
+    new_cat = parts[2]
+
+    db.update_transaction_category(user_id=str(user.id), tx_id=tx_id, category=new_cat)
+    await query.edit_message_text(f"✅ Kategoriya *{new_cat}* ga o‘zgartirildi.", parse_mode="Markdown")
+
+
+async def daily_digest_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user:
+        return
+
+    tg_id = str(user.id)
+    df = db.load_data(user_id=tg_id)
+    digest_text = build_daily_digest(df)
+
+    await update.effective_message.reply_text(
+        digest_text,
+        reply_markup=_start_inline_keyboard(user.first_name, user_id=tg_id),
+        parse_mode="Markdown",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. BOSQICHMA-BOSQICH TRANZAKSIYA QO'SHISH (/add)
+# ---------------------------------------------------------------------------
+async def begin_add(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    user = update.effective_user
+    if not user or not db.user_exists(str(user.id)):
+        await update.effective_message.reply_text("Iltimos, avval /start orqali ro‘yxatdan o‘ting.")
+        return ConversationHandler.END
+
+    keyboard = [[
+        InlineKeyboardButton("↘ Chiqim", callback_data="type:expense"),
+        InlineKeyboardButton("↗ Kirim", callback_data="type:income"),
+    ]]
+    await update.effective_message.reply_text(
+        "Qaysi turdagi operatsiyani kiritamiz?",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+    return SELECT_TYPE
+
+
+async def choose_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    context.user_data["type"] = query.data.split(":", 1)[1]
+    label = "chiqim" if context.user_data["type"] == "expense" else "kirim"
+    await query.edit_message_text(f"{label.capitalize()} summasini so‘mda yuboring:")
+    return ENTER_AMOUNT
+
+
+async def enter_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    amount = parse_amount(update.effective_message.text)
+    if amount <= 0 or amount > 9_000_000_000_000_000:
+        await update.effective_message.reply_text("Summani noldan katta qilib kiriting. Masalan: 125000")
+        return ENTER_AMOUNT
+
+    context.user_data["amount"] = amount
+    categories = EXPENSE_CATEGORIES if context.user_data["type"] == "expense" else INCOME_CATEGORIES
+    context.user_data["categories"] = categories
+
+    keyboard = [
+        [InlineKeyboardButton(category, callback_data=f"catidx:{idx}")]
+        for idx, category in enumerate(categories)
+    ]
+    await update.effective_message.reply_text(
+        "Kategoriyani tanlang:",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+    return SELECT_CATEGORY
+
+
+async def choose_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    idx = int(query.data.split(":", 1)[1])
+    context.user_data["category"] = context.user_data["categories"][idx]
+
+    await query.edit_message_text(
+        f"Kategoriya: *{context.user_data['category']}*\n"
+        "Izoh yuboring yoki izohsiz saqlash uchun pastdagi tugmani bosing:",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("Izohsiz saqlash", callback_data="note:skip")
+        ]]),
+        parse_mode="Markdown",
+    )
+    return ENTER_NOTE
+
+
+async def enter_note(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    desc = update.effective_message.text.strip()[:100]
+    return await _finalize_transaction(update, context, desc)
+
+
+async def skip_note(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_reply_markup(reply_markup=None)
+    return await _finalize_transaction(update, context, "")
+
+
+async def _finalize_transaction(update: Update, context: ContextTypes.DEFAULT_TYPE, desc: str) -> int:
+    user = update.effective_user
+    tx_type = context.user_data["type"]
+    amount = context.user_data["amount"]
+    category = context.user_data["category"]
+
+    income = amount if tx_type == "income" else 0.0
+    expense = amount if tx_type == "expense" else 0.0
+
+    tx_id = db.add_transaction(
+        user_id=str(user.id),
+        tx_date=date.today().isoformat(),
+        description=desc,
+        category=category,
+        income=income,
+        expense=expense,
+        source="Telegram",
+    )
+
+    if tx_id:
+        await update.effective_message.reply_text(
+            f"✅ Operatsiya saqlandi!\n{category} · {amount:,.0f} so‘m",
+            reply_markup=_main_reply_keyboard(user.first_name, user_id=str(user.id)),
+        )
+    else:
+        await update.effective_message.reply_text("⚠️ Bu operatsiya avval kiritilgan bo‘lishi mumkin.")
+
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
+async def cancel_flow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    context.user_data.clear()
+    user = update.effective_user
+    await update.effective_message.reply_text(
+        "Operatsiya bekor qilindi.",
+        reply_markup=_main_reply_keyboard(
+            user.first_name if user else None,
+            user_id=str(user.id) if user else None,
+        ),
+    )
+    return ConversationHandler.END
+
+
+def _load_env_file() -> None:
+    env_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bot_config.env")
+    if os.path.exists(env_file):
+        with open(env_file, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    k, v = k.strip(), v.strip()
+                    if k and v and k not in os.environ:
+                        os.environ[k] = v
+
+
+# ---------------------------------------------------------------------------
+# BOT APPLICATION ISHGA TUSHIRISH
+# ---------------------------------------------------------------------------
+def main():
+    _load_env_file()
+    db.init_db()
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", DEFAULT_BOT_TOKEN)
+    if not token:
+        logger.error("TELEGRAM_BOT_TOKEN topilmadi!")
+        return
+
+    app = Application.builder().token(token).post_init(setup_webapp_menu).build()
+
+    # 1. Ro'yxatdan o'tish ConversationHandler
+    reg_handler = ConversationHandler(
+        entry_points=[CommandHandler("start", start_command)],
+        states={
+            REG_NAME: [
+                CallbackQueryHandler(reg_name_callback, pattern="^use_tg_name$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, reg_name_text),
+            ],
+            REG_PHONE: [
+                MessageHandler(filters.CONTACT, reg_phone_step),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, reg_phone_step),
+            ],
+        },
+        fallbacks=[CommandHandler("cancel", cancel_flow)],
+        allow_reentry=True,
+    )
+    app.add_handler(reg_handler)
+
+    # 2. Bosqichma-bosqich qo'shish ConversationHandler (/add)
+    add_handler = ConversationHandler(
+        entry_points=[
+            CommandHandler("add", begin_add),
+            MessageHandler(filters.Regex("^➕ Yangi operatsiya$"), begin_add),
+        ],
+        states={
+            SELECT_TYPE: [CallbackQueryHandler(choose_type, pattern="^type:")],
+            ENTER_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_amount)],
+            SELECT_CATEGORY: [CallbackQueryHandler(choose_category, pattern="^catidx:")],
+            ENTER_NOTE: [
+                CallbackQueryHandler(skip_note, pattern="^note:skip$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, enter_note),
+            ],
+        },
+        fallbacks=[CommandHandler("cancel", cancel_flow)],
+        allow_reentry=True,
+    )
+    app.add_handler(add_handler)
+
+    # 3. Buyruqlar va xabarlar
+    app.add_handler(CommandHandler("balance", balance_command))
+    app.add_handler(MessageHandler(filters.Regex("^💰 Balans$"), balance_command))
+    app.add_handler(CallbackQueryHandler(balance_command, pattern="^btn:balance$"))
+
+    app.add_handler(CommandHandler("recent", recent_command))
+    app.add_handler(MessageHandler(filters.Regex("^🧾 Oxirgi amallar$"), recent_command))
+    app.add_handler(CallbackQueryHandler(recent_command, pattern="^btn:recent$"))
+
+    app.add_handler(CommandHandler("digest", daily_digest_command))
+    app.add_handler(MessageHandler(filters.Regex("^🌙 Kunlik hisobot$"), daily_digest_command))
+
+    app.add_handler(CallbackQueryHandler(undo_callback, pattern="^undo:"))
+    app.add_handler(CallbackQueryHandler(edit_category_callback, pattern="^editcat:"))
+    app.add_handler(CallbackQueryHandler(set_category_callback, pattern="^setcat:"))
+
+    # Tezkor matnli xabarlar (45000 tushlik, SMS va h.k.)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, quick_entry_handler))
+
+    logger.info("HAMYON Telegram Boti ishga tushdi...")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
