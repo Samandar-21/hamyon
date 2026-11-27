@@ -828,11 +828,7 @@
       <div class="top-header">
         <div>
           <div class="greeting-text">Salom,</div>
-<<<<<<< HEAD
           <div class="user-heading" id="main-user-heading"><span>👋</span></div>
-=======
-          <div class="user-heading">Foydalanuvchi! <span>👋</span></div>
->>>>>>> origin/main
         </div>
         <div class="bell-btn" onclick="openModal('notifications')">🔔</div>
       </div>
@@ -1206,11 +1202,10 @@
 
   <script>
     // State
-<<<<<<< HEAD
-    const API_BASE_URL = "https://hamyon-ocfv.onrender.com";
+    const API_BASE_URL = window.location.origin.includes("localhost") || window.location.origin.includes("127.0.0.1")
+      ? window.location.origin
+      : "https://hamyon-ocfv.onrender.com";
     let authToken = localStorage.getItem('hamyon_token') || '';
-=======
->>>>>>> origin/main
     let currentUser = null;
     let authMode = 'login'; // 'login' | 'register'
     let showBalance = true;
@@ -1219,7 +1214,6 @@
     let currentReportPeriod = 'Oy';
     let allTransactions = [];
 
-<<<<<<< HEAD
     // Unifikatsiyalangan xavfsiz so'rov funksiyasi (JWT va HMAC Header bilan)
     async function apiFetch(path, options = {}) {
       const headers = Object.assign({}, options.headers || {});
@@ -1267,7 +1261,7 @@
               localStorage.setItem('hamyon_token', authToken);
               currentUser = data.user;
               applyUserData({
-                name: data.user.first_name || tgUser?.first_name || tgUser?.username || '',
+                name: tgUser?.first_name || tgUser?.username || data.user.first_name || '',
                 phone: data.user.phone_number || (tgUser?.username ? '@' + tgUser.username : ''),
                 telegram_id: data.user.telegram_id || tgUser?.id
               });
@@ -1281,25 +1275,17 @@
         }
       }
 
-      // 2. Agar backend hali yangilanmagan bo'lsa fallback
-=======
-    // Check Local Login Session
-    async function checkAuthSession() {
-      const tg = window.Telegram?.WebApp;
-      const tgUser = tg?.initDataUnsafe?.user;
-
->>>>>>> origin/main
+      // 2. Fallback: Telegram ID orqali foydalanuvchini olish
       if (tgUser && tgUser.id) {
         try {
           const res = await fetch(`${API_BASE_URL}/api/users/${tgUser.id}`);
           if (res.ok) {
             const data = await res.json();
             if (data.user) {
-<<<<<<< HEAD
               currentUser = data.user;
               applyUserData({
-                name: data.user.first_name || tgUser.first_name,
-                phone: data.user.phone_number || '',
+                name: tgUser.first_name || tgUser.username || data.user.first_name || '',
+                phone: data.user.phone_number || (tgUser.username ? '@' + tgUser.username : ''),
                 telegram_id: data.user.telegram_id
               });
               return;
@@ -1316,54 +1302,24 @@
             const data = await res.json();
             currentUser = data.user;
             applyUserData({
-              name: data.user.first_name || tgUser?.first_name || tgUser?.username || '',
+              name: tgUser?.first_name || tgUser?.username || data.user.first_name || '',
               phone: data.user.phone_number || '',
               telegram_id: data.user.telegram_id
             });
             return;
           }
         } catch (e) {}
-=======
-              const uData = {
-                name: data.user.first_name || tgUser.first_name || tgUser.username || 'Foydalanuvchi',
-                phone: data.user.phone_number || (tgUser.username ? '@' + tgUser.username : ''),
-                telegram_id: tgUser.id,
-              };
-              applyUserData(uData);
-              return;
-            }
-          }
-        } catch (e) {
-          console.warn("User fetch error:", e);
-        }
-
-        // Standart Telegram ma'lumotlari
-        applyUserData({
-          name: tgUser.first_name || tgUser.username || 'Foydalanuvchi',
-          phone: tgUser.username ? '@' + tgUser.username : `ID: ${tgUser.id}`,
-          telegram_id: tgUser.id,
-        });
->>>>>>> origin/main
       }
     }
 
     function applyUserData(user) {
       if (!user) return;
-<<<<<<< HEAD
       const headingEl = document.getElementById('main-user-heading') || document.querySelector('.user-heading');
       if (headingEl && user.name) {
         headingEl.innerHTML = `${user.name}! <span>👋</span>`;
       }
       const nameDispEl = document.getElementById('user-name-display');
       if (nameDispEl && user.name) {
-=======
-      const headingEl = document.querySelector('.user-heading');
-      if (headingEl) {
-        headingEl.innerHTML = `${user.name}! <span>👋</span>`;
-      }
-      const nameDispEl = document.getElementById('user-name-display');
-      if (nameDispEl) {
->>>>>>> origin/main
         nameDispEl.innerText = user.name;
       }
       const phoneDispEl = document.getElementById('user-phone-display');
@@ -1372,7 +1328,6 @@
       }
     }
 
-<<<<<<< HEAD
     // Sahifa yuklanishi bilanoq Telegram ismini DARHOL qo'yish (kutmasdan)
     (function initInstantUser() {
       try {
@@ -1391,8 +1346,6 @@
       } catch (e) {}
     })();
 
-=======
->>>>>>> origin/main
     let categories = [
       { name: 'Oziq-ovqat', icon: '🛒', color: '#fee2e2' },
       { name: 'Transport', icon: '🚗', color: '#dbeafe' },
@@ -1412,24 +1365,15 @@
       tg.expand();
       if (tg.setHeaderColor) tg.setHeaderColor('#064E3B');
       if (tg.setBackgroundColor) tg.setBackgroundColor('#F4F7F6');
-      
+
       const user = tg.initDataUnsafe?.user;
       if (user) {
-<<<<<<< HEAD
         const displayName = user.first_name || user.username || '';
         const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ') || displayName;
-        
+
         const headingEl = document.getElementById('main-user-heading') || document.querySelector('.user-heading');
         if (headingEl) {
           headingEl.innerHTML = displayName ? `${displayName}! <span>👋</span>` : `<span>👋</span>`;
-=======
-        const displayName = user.first_name || user.username || 'Foydalanuvchi';
-        const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ') || displayName;
-        
-        const headingEl = document.querySelector('.user-heading');
-        if (headingEl) {
-          headingEl.innerHTML = `${displayName}! <span>👋</span>`;
->>>>>>> origin/main
         }
         const nameDispEl = document.getElementById('user-name-display');
         if (nameDispEl) {
@@ -1751,11 +1695,7 @@
     async function loadAllData() {
       try {
         // 1. Dashboard API (Umumiy balans, oylik kirim/chiqim, oylik grafik)
-<<<<<<< HEAD
         const dashRes = await apiFetch(`/api/dashboard?period=30%20kun`);
-=======
-        const dashRes = await fetch(`${API_BASE_URL}/api/dashboard?period=30%20kun`);
->>>>>>> origin/main
         if (dashRes.ok) {
           const dJson = await dashRes.json();
           const bal = dJson.all_metrics?.balance || 0;
@@ -1770,11 +1710,7 @@
         }
 
         // 2. Transactions API (Tranzaksiyalar ro'yxati, davriy hisobot, oxirgi amallar)
-<<<<<<< HEAD
         const txRes = await apiFetch(`/api/transactions?limit=100`);
-=======
-        const txRes = await fetch(`${API_BASE_URL}/api/transactions?limit=100`);
->>>>>>> origin/main
         if (txRes.ok) {
           allTransactions = await txRes.json();
           renderTransactions();
@@ -1786,13 +1722,6 @@
 
         // 3. Reports API (Hisobot bo'limi tahlili va doiraviy diagramma)
         await loadReportsData();
-<<<<<<< HEAD
-      } catch (err) {
-        console.warn("Ma'lumotlarni yuklashda xatolik:", err);
-      }
-    }
-=======
->>>>>>> origin/main
 
         // 4. Budgets (Byudjetlar xarajat foizlari)
         const budgetModal = document.getElementById('modal-budget');
@@ -1967,11 +1896,7 @@
       }
 
       try {
-<<<<<<< HEAD
         const res = await apiFetch(`/api/transactions`, {
-=======
-        const res = await fetch(`${API_BASE_URL}/api/transactions`, {
->>>>>>> origin/main
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -2001,11 +1926,7 @@
       const text = document.getElementById('quick-input').value.trim();
       if (!text) return;
       try {
-<<<<<<< HEAD
         const res = await apiFetch(`/api/quick-entry`, {
-=======
-        const res = await fetch(`${API_BASE_URL}/api/quick-entry`, {
->>>>>>> origin/main
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text })
@@ -2025,12 +1946,7 @@
     // Reports Tab
     async function loadReportsData() {
       try {
-<<<<<<< HEAD
-        const res = await apiFetch(`/api/reports/daily-digest`);
-        if (res.ok) {
-          const data = await res.json();
-=======
-        const res = await fetch(`${API_BASE_URL}/api/reports?period=${encodeURIComponent(currentReportPeriod)}`);
+        const res = await apiFetch(`/api/reports?period=${encodeURIComponent(currentReportPeriod)}`);
         if (res.ok) {
           const data = await res.json();
           const total = data.metrics?.total_expense || 0;
@@ -2057,7 +1973,6 @@
               list.appendChild(row);
             });
           }
->>>>>>> origin/main
         }
       } catch (e) {
         console.error(e);
@@ -2081,11 +1996,7 @@
       });
 
       try {
-<<<<<<< HEAD
         const res = await apiFetch(`/api/budgets`);
-=======
-        const res = await fetch(`${API_BASE_URL}/api/budgets`);
->>>>>>> origin/main
         if (res.ok) {
           const data = await res.json();
           box.innerHTML = '';
@@ -2117,11 +2028,7 @@
       const limit_amount = parseFloat(document.getElementById('budget-limit-input').value);
       if (!limit_amount || limit_amount <= 0) return alert('Summani kiriting');
 
-<<<<<<< HEAD
       const res = await apiFetch(`/api/budgets`, {
-=======
-      const res = await fetch(`${API_BASE_URL}/api/budgets`, {
->>>>>>> origin/main
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category, limit_amount })

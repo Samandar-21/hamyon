@@ -162,7 +162,7 @@ export default function MiniAppPage() {
         <div>
           <div style={{ fontSize: "13px", color: "var(--text-muted)", fontWeight: 500 }}>Assalomu alaykum</div>
           <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-dark)" }}>
-            {user?.first_name ? `${user.first_name}! 👋` : "👋"}
+            {(user?.first_name || user?.username) ? `${user.first_name || user.username}! 👋` : "👋"}
           </div>
         </div>
         <div style={{ width: "40px", height: "40px", borderRadius: "50%", background: "#FFF", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "18px" }}>

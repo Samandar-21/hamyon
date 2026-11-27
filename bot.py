@@ -44,7 +44,7 @@ EXPENSE_CATEGORIES = [
 ]
 INCOME_CATEGORIES = ["Ish haqi", "Biznes", "Sovg‘a", "Qo‘shimcha daromad", "Boshqa"]
 
-DEFAULT_BOT_TOKEN = ""
+DEFAULT_BOT_TOKEN = "9158980244:AAEs0W8gufdMh-IDECykMHShv9p2e-3PGIo"
 DEFAULT_WEBAPP_URL = "https://hamyon-tan.vercel.app"
 
 
@@ -72,7 +72,7 @@ def _sync_to_render(tg_id: str, name: str, phone: str = "", username: str = "") 
 
 
 def _webapp_url(user_id: str | None = None, user_name: str | None = None) -> str:
-    url = os.environ.get("TELEGRAM_WEBAPP_URL", "").strip() or DEFAULT_WEBAPP_URL
+    url = os.environ.get("TELEGRAM_WEBAPP_URL", "https://hamyon-tan.vercel.app").strip() or DEFAULT_WEBAPP_URL
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         url = DEFAULT_WEBAPP_URL
@@ -146,12 +146,17 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 
     # 1. MAVJUD FOYDALANUVCHI
     if existing_user:
-        db.update_user_activity(tg_id)
         if existing_user.get("status") == "blocked":
             await update.effective_message.reply_text("🔒 Sizning hisobingiz bloklangan. Iltimos, administratorga murojaat qiling.")
             return ConversationHandler.END
 
-        name = existing_user.get("first_name") or user.first_name or user.username or ""
+        name = (user.first_name or user.username or existing_user.get("first_name") or "").strip()
+        db.register_or_update_user(
+            telegram_id=tg_id,
+            first_name=name,
+            last_name=user.last_name or "",
+            username=user.username or "",
+        )
         _sync_to_render(tg_id, name, username=user.username or "")
         await update.effective_message.reply_text(
             f"👋 *Qaytganingiz bilan, {name}!*\n\n"
