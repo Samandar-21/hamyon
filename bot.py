@@ -150,7 +150,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             await update.effective_message.reply_text("🔒 Sizning hisobingiz bloklangan. Iltimos, administratorga murojaat qiling.")
             return ConversationHandler.END
 
-        name = (user.first_name or user.username or existing_user.get("first_name") or "").strip()
+        name = (existing_user.get("first_name") or user.first_name or user.username or "").strip()
         db.register_or_update_user(
             telegram_id=tg_id,
             first_name=name,

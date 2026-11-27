@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Smart Wallet</title>
+  <title>HAMYON</title>
   <!-- Telegram WebApp SDK -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
@@ -1043,8 +1043,8 @@
           👤
         </div>
         <div>
-          <div style="font-size: 17px; font-weight: 800;" id="user-name-display">Dilshod Karimov</div>
-          <div style="font-size: 13px; color: var(--text-muted);" id="user-phone-display">+998 90 123 45 67</div>
+          <div style="font-size: 17px; font-weight: 800;" id="user-name-display"></div>
+          <div style="font-size: 13px; color: var(--text-muted);" id="user-phone-display"></div>
         </div>
       </div>
 
@@ -1061,7 +1061,7 @@
           <div class="profile-item-left">📊 Excel import (Bank)</div>
           <span class="chevron">›</span>
         </div>
-        <div class="profile-item" onclick="alert('Smart Wallet v2.0 - Telegram Mini App versiyasi')">
+        <div class="profile-item" onclick="alert('HAMYON v2.0 - Telegram Mini App')">
           <div class="profile-item-left">ℹ️ Dastur haqida</div>
           <span class="chevron">›</span>
         </div>
@@ -1261,7 +1261,7 @@
               localStorage.setItem('hamyon_token', authToken);
               currentUser = data.user;
               applyUserData({
-                name: tgUser?.first_name || tgUser?.username || data.user.first_name || '',
+                name: data.user.first_name || tgUser?.first_name || tgUser?.username || '',
                 phone: data.user.phone_number || (tgUser?.username ? '@' + tgUser.username : ''),
                 telegram_id: data.user.telegram_id || tgUser?.id
               });
@@ -1284,7 +1284,7 @@
             if (data.user) {
               currentUser = data.user;
               applyUserData({
-                name: tgUser.first_name || tgUser.username || data.user.first_name || '',
+                name: data.user.first_name || tgUser.first_name || tgUser.username || '',
                 phone: data.user.phone_number || (tgUser.username ? '@' + tgUser.username : ''),
                 telegram_id: data.user.telegram_id
               });
@@ -1302,7 +1302,7 @@
             const data = await res.json();
             currentUser = data.user;
             applyUserData({
-              name: tgUser?.first_name || tgUser?.username || data.user.first_name || '',
+              name: data.user.first_name || tgUser?.first_name || tgUser?.username || '',
               phone: data.user.phone_number || '',
               telegram_id: data.user.telegram_id
             });
@@ -1435,9 +1435,6 @@
     function fmt(val) {
       return (Number(val) || 0).toLocaleString('uz-UZ') + " so‘m";
     }
-
-    // API Base URL - Render backend server
-    const API_BASE_URL = "https://hamyon-ocfv.onrender.com";
 
     let homeSelectedPeriod = 'day'; // 'day' | 'week' | 'month'
 

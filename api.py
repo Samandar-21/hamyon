@@ -150,7 +150,8 @@ def api_auth_telegram_webapp(req: TelegramAuthRequest):
         raise HTTPException(status_code=401, detail=f"Telegram autentifikatsiya rad etildi: {message}")
 
     telegram_id = str(tg_user["id"])
-    first_name = tg_user.get("first_name") or tg_user.get("username") or ""
+    existing = db.get_user(telegram_id)
+    first_name = (existing.get("first_name") if existing else "") or tg_user.get("first_name") or tg_user.get("username") or ""
     last_name = tg_user.get("last_name", "")
     username = tg_user.get("username", "")
 
