@@ -9,7 +9,7 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
-    MenuButtonDefault,
+    MenuButtonWebApp,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
     Update,
@@ -90,11 +90,8 @@ def _webapp_url(user_id: str | None = None, user_name: str | None = None) -> str
 
 
 def _main_reply_keyboard(user_name: str | None = None, user_id: str | None = None):
-    url = _webapp_url(user_id=user_id, user_name=user_name)
-    label = f"📱 {user_name or 'HAMYON'} (Mini App)"
     return ReplyKeyboardMarkup(
         [
-            [KeyboardButton(label, web_app=WebAppInfo(url=url))],
             [KeyboardButton("💰 Balans"), KeyboardButton("🧾 Oxirgi amallar")],
             [KeyboardButton("➕ Yangi operatsiya"), KeyboardButton("🌙 Kunlik hisobot")],
         ],
@@ -115,7 +112,14 @@ def _start_inline_keyboard(user_name: str | None = None, user_id: str | None = N
 
 async def setup_webapp_menu(app: Application) -> None:
     try:
-        await app.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
+        url = _webapp_url()
+        if url:
+            await app.bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="HAMYON",
+                    web_app=WebAppInfo(url=url),
+                )
+            )
     except Exception as e:
         logger.warning(f"Menu tugmasini o'rnatishda ogohlantirish: {e}")
 
