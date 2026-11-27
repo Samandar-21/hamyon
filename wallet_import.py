@@ -238,7 +238,7 @@ def _category(value, description, transaction_type):
     return "Boshqa"
 
 
-def import_dataframe(conn, raw, source_name):
+def import_dataframe(conn, raw, source_name, user_id=None):
     mapping = build_import_mapping(raw)
     if mapping["date_col"] is None:
         raise ValueError("Sana ustuni avtomatik topilmadi. Ustun nomida sana/date/дата bo‘lishi kerak.")
@@ -290,7 +290,7 @@ def import_dataframe(conn, raw, source_name):
                 category = _category(bank_category, description, tx_type)
                 income = amount if tx_type == "income" else 0
                 expense = amount if tx_type == "expense" else 0
-                if add_transaction(conn, tx_date, description, category, income, expense, source_name):
+                if add_transaction(conn, tx_date, description, category, income, expense, source_name, user_id=user_id):
                     result["imported"] += 1
                 else:
                     result["duplicates"] += 1

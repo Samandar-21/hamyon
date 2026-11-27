@@ -330,7 +330,7 @@ async def api_import_excel(
         
         # import_dataframe user_id bilan chaqiriladi
         from wallet_db import db as legacy_db
-        result = import_dataframe(legacy_db(), raw, file.filename)
+        result = import_dataframe(legacy_db(), raw, file.filename, user_id=user_id)
         return {"success": True, "result": result}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
