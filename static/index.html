@@ -1730,8 +1730,20 @@
       }
     }
 
+    function showNotice(msg) {
+      const tgApp = window.Telegram?.WebApp;
+      if (tgApp && typeof tgApp.showAlert === 'function') {
+        try {
+          tgApp.showAlert(msg);
+          return;
+        } catch (e) {}
+      }
+      alert(msg);
+    }
+
     function renderMonthlyChart(summary) {
       const container = document.getElementById('monthly-chart');
+      if (!container) return;
       container.innerHTML = '';
       const list = summary.slice(-6);
       const maxExp = Math.max(...list.map(i => i.expense || 0), 1);
@@ -1888,7 +1900,7 @@
       const description = document.getElementById('add-desc').value;
 
       if (!amount || amount <= 0) {
-        alert('Summani to‘g‘ri kiriting!');
+        showNotice('Summani to‘g‘ri kiriting!');
         return;
       }
 
@@ -1906,16 +1918,17 @@
         });
 
         if (res.ok) {
-          alert('Muvaffaqiyatli saqlandi! ✅');
+          showNotice('Muvaffaqiyatli saqlandi! ✅');
           document.getElementById('add-amount').value = '';
           document.getElementById('add-desc').value = '';
           await loadAllData();
           switchTab('home');
         } else {
-          alert('Xatolik yuz berdi!');
+          const err = await res.json().catch(() => ({}));
+          showNotice(err.detail || 'Xatolik yuz berdi!');
         }
       } catch (err) {
-        alert('Server bilan ulanishda xatolik!');
+        showNotice('Server bilan ulanishda xatolik!');
       }
     }
 
@@ -1930,13 +1943,14 @@
         });
         if (res.ok) {
           document.getElementById('quick-input').value = '';
-          alert('Qo‘shildi! ✅');
+          showNotice('Qo‘shildi! ✅');
           await loadAllData();
         } else {
-          alert('Xabarni aniqlab bo‘lmadi');
+          const err = await res.json().catch(() => ({}));
+          showNotice(err.detail || 'Xabarni aniqlab bo‘lmadi');
         }
       } catch (e) {
-        alert('Ulanish xatosi');
+        showNotice('Ulanish xatosi');
       }
     }
 
@@ -2023,7 +2037,7 @@
     async function saveBudgetLimit() {
       const category = document.getElementById('budget-cat-select').value;
       const limit_amount = parseFloat(document.getElementById('budget-limit-input').value);
-      if (!limit_amount || limit_amount <= 0) return alert('Summani kiriting');
+      if (!limit_amount || limit_amount <= 0) return showNotice('Summani kiriting');
 
       const res = await apiFetch(`/api/budgets`, {
         method: 'POST',
@@ -2031,8 +2045,11 @@
         body: JSON.stringify({ category, limit_amount })
       });
       if (res.ok) {
-        alert('Byudjet yangilandi!');
+        showNotice('Byudjet yangilandi!');
         renderBudgets();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showNotice(err.detail || 'Byudjetni saqlashda xatolik');
       }
     }
 
@@ -2059,7 +2076,7 @@
       categories.push({ name: val, icon: '📁', color: '#E2E8F0' });
       document.getElementById('new-cat-input').value = '';
       renderCategoriesList();
-      alert('Kategoriya qo‘shildi!');
+      showNotice('Kategoriya qo‘shildi!');
     }
 
     // Excel Upload Handler
@@ -2070,27 +2087,26 @@
       formData.append('file', file);
 
       try {
-        const res = await fetch(`${API_BASE_URL}/api/import-excel`, {
+        const res = await apiFetch(`/api/import-excel`, {
           method: 'POST',
           body: formData
         });
         const resJson = await res.json();
         if (res.ok) {
-          alert(`Muvaffaqiyatli import qilindi: ${resJson.count || 0} ta operatsiya.`);
+          showNotice(`Muvaffaqiyatli import qilindi: ${resJson.result?.imported || resJson.count || 0} ta operatsiya.`);
           closeModal('excel');
           loadAllData();
         } else {
-          alert('Fayl importida xatolik: ' + (resJson.detail || ''));
+          showNotice('Fayl importida xatolik: ' + (resJson.detail || ''));
         }
       } catch (err) {
-        alert('Server bilan aloqa uzildi');
+        showNotice('Server bilan aloqa uzildi');
       }
     }
 
-    // Init Data Load va Real-Time Avto Yangilanish (har 1.5 soniyada barcha qismlarni yangilash)
-    checkAuthSession();
-    loadAllData();
-    setInterval(loadAllData, 1500);
+    // Init Data Load va Real-Time Avto Yangilanish
+    checkAuthSession().then(() => loadAllData());
+    setInterval(loadAllData, 5000);
 
     // Telegram ilovasi ekranga qaytganida yoki sahifaga fokus bo'lganda darhol yangilash
     document.addEventListener("visibilitychange", () => {
