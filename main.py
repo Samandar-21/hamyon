@@ -3,6 +3,26 @@ import os
 import sys
 import threading
 import uvicorn
+
+
+def _load_local_env():
+    """Lokal .env va bot_config.env fayllaridan muhit o'zgaruvchilarini yuklaydi."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for fname in (".env", "bot_config.env"):
+        fpath = os.path.join(base_dir, fname)
+        if os.path.exists(fpath):
+            with open(fpath, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, v = line.split("=", 1)
+                        k, v = k.strip(), v.strip().strip('"').strip("'")
+                        if k and v and k not in os.environ:
+                            os.environ[k] = v
+
+
+_load_local_env()
+
 from api import app as fastapi_app
 
 DEFAULT_BOT_TOKEN = ""
