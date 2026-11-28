@@ -26,7 +26,7 @@ _load_local_env()
 from api import app as fastapi_app
 
 DEFAULT_BOT_TOKEN = ""
-DEFAULT_USER_ID = os.environ.get("TELEGRAM_ALLOWED_USER_ID", "5377564628")
+DEFAULT_USER_ID = os.environ.get("TELEGRAM_ALLOWED_USER_ID", "")
 
 
 def run_fastapi():
