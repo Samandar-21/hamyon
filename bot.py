@@ -71,8 +71,64 @@ def _sync_to_render(tg_id: str, name: str, phone: str = "", username: str = "") 
         logger.debug(f"Render user sync warning: {e}")
 
 
+def _sync_tx_to_render(
+    tg_id: str,
+    amount: float,
+    tx_type: str,
+    category: str,
+    description: str,
+    tx_date: str,
+    source: str,
+    user_name: str = "",
+    username: str = "",
+) -> None:
+    """Lokal botda kiritilgan tranzaksiyani Render API bazasiga ham sinxronlaydi."""
+    if os.environ.get("RENDER"):
+        return
+
+    def _worker():
+        try:
+            import urllib.request
+            import urllib.error
+            import json
+
+            api_url = os.environ.get("RENDER_API_URL", "https://hamyon-acc2.onrender.com").rstrip("/")
+            payload = json.dumps({
+                "amount": float(amount),
+                "type": tx_type,
+                "category": category,
+                "description": description,
+                "tx_date": tx_date,
+                "source": source,
+            }).encode("utf-8")
+            url = f"{api_url}/api/transactions?telegram_id={urllib.parse.quote(str(tg_id))}"
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={"Content-Type": "application/json", "User-Agent": "HAMYON_Bot"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(req, timeout=8)
+            except urllib.error.HTTPError as he:
+                if he.code == 401:
+                    _sync_to_render(tg_id, user_name, username=username)
+                    req2 = urllib.request.Request(
+                        url,
+                        data=payload,
+                        headers={"Content-Type": "application/json", "User-Agent": "HAMYON_Bot"},
+                        method="POST",
+                    )
+                    urllib.request.urlopen(req2, timeout=8)
+        except Exception as e:
+            logger.debug(f"Render tx sync warning: {e}")
+
+    import threading
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def _webapp_url(user_id: str | None = None, user_name: str | None = None) -> str:
-    url = os.environ.get("TELEGRAM_WEBAPP_URL", "https://hamyon-tan.vercel.app").strip() or DEFAULT_WEBAPP_URL
+    url = os.environ.get("TELEGRAM_WEBAPP_URL", "").strip() or DEFAULT_WEBAPP_URL
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         url = DEFAULT_WEBAPP_URL
@@ -391,6 +447,18 @@ async def quick_entry_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.effective_message.reply_text("⚠️ Ushbu operatsiya avval kiritilgan (takroriy).")
         return
 
+    _sync_tx_to_render(
+        tg_id=tg_id,
+        amount=amount,
+        tx_type=tx_type,
+        category=category,
+        description=description,
+        tx_date=date.today().isoformat(),
+        source=source,
+        user_name=user.first_name or "",
+        username=user.username or "",
+    )
+
     sign = "↗ Kirim" if tx_type == "income" else "↘ Chiqim"
     keyboard = [
         [
@@ -579,6 +647,17 @@ async def _finalize_transaction(update: Update, context: ContextTypes.DEFAULT_TY
     )
 
     if tx_id:
+        _sync_tx_to_render(
+            tg_id=str(user.id),
+            amount=amount,
+            tx_type=tx_type,
+            category=category,
+            description=desc,
+            tx_date=date.today().isoformat(),
+            source="Telegram",
+            user_name=user.first_name or "",
+            username=user.username or "",
+        )
         await update.effective_message.reply_text(
             f"✅ Operatsiya saqlandi!\n{category} · {amount:,.0f} so‘m",
             reply_markup=_main_reply_keyboard(user.first_name, user_id=str(user.id)),
