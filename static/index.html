@@ -946,7 +946,10 @@
     <div id="tab-transactions" class="screen-tab">
       <div class="top-header">
         <div class="user-heading">Tranzaksiyalar</div>
-        <div class="bell-btn" onclick="loadAllData()">🔄</div>
+        <div style="display: flex; gap: 8px;">
+          <div class="bell-btn" onclick="openModal('clear-data')" title="Ma'lumotlarni tozalash" style="color: #EF4444;">🗑️</div>
+          <div class="bell-btn" onclick="loadAllData()" title="Yangilash">🔄</div>
+        </div>
       </div>
 
       <div class="filter-tabs">
@@ -1061,6 +1064,10 @@
           <div class="profile-item-left">📊 Excel import (Bank)</div>
           <span class="chevron">›</span>
         </div>
+        <div class="profile-item" onclick="openModal('clear-data')" style="color: #DC2626;">
+          <div class="profile-item-left">🗑️ Ma’lumotlarni tozalash</div>
+          <span class="chevron" style="color: #DC2626;">›</span>
+        </div>
         <div class="profile-item" onclick="alert('HAMYON v2.0 - Telegram Mini App')">
           <div class="profile-item-left">ℹ️ Dastur haqida</div>
           <span class="chevron">›</span>
@@ -1173,6 +1180,33 @@
           </div>
 
           <button class="primary-btn" onclick="closeModal('daily-digest')" style="background: #10B981; color: #064E3B; font-weight: 800;">Tushunarli</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 5: MA'LUMOTLARNI TOZALASH -->
+    <div id="modal-clear-data" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title" style="color: #DC2626;">🗑️ Ma’lumotlarni o‘chirish</div>
+          <button class="close-btn" onclick="closeModal('clear-data')">✕</button>
+        </div>
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+          Qaysi davrga oid kirim va chiqim ma’lumotlarini o‘chirmoqchisiz? O‘chirilgan ma’lumotlarni qaytarib bo‘lmaydi.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <button class="primary-btn" onclick="clearTransactionsByPeriod('day')" style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA;">
+            📅 Bugungi (1 kunlik) ma’lumotlarni o‘chirish
+          </button>
+          <button class="primary-btn" onclick="clearTransactionsByPeriod('week')" style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA;">
+            🗓️ Oxirgi 7 kunlik (1 haftalik) ma’lumotlarni o‘chirish
+          </button>
+          <button class="primary-btn" onclick="clearTransactionsByPeriod('month')" style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA;">
+            📆 Oxirgi 30 kunlik (1 oylik) ma’lumotlarni o‘chirish
+          </button>
+          <button class="primary-btn" onclick="clearTransactionsByPeriod('all')" style="background: #DC2626; color: #FFFFFF;">
+            ⚠️ Barcha ma’lumotlarni tozalash (Hammasi)
+          </button>
         </div>
       </div>
     </div>
@@ -2101,6 +2135,48 @@
         }
       } catch (err) {
         showNotice('Server bilan aloqa uzildi');
+      }
+    }
+
+    async function clearTransactionsByPeriod(period) {
+      const labels = {
+        day: "bugungi (1 kunlik)",
+        week: "oxirgi 7 kunlik (1 haftalik)",
+        month: "oxirgi 30 kunlik (1 oylik)",
+        all: "BARCHA"
+      };
+      const label = labels[period] || period;
+      const msg = `Haqiqatan ham ${label} kirim-chiqim ma’lumotlarini o‘chirmoqchimisiz?`;
+
+      const runDelete = async () => {
+        try {
+          const res = await apiFetch(`/api/transactions?period=${encodeURIComponent(period)}`, {
+            method: 'DELETE'
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            closeModal('clear-data');
+            await loadAllData();
+            showNotice(`O‘chirildi: ${data.deleted_count ?? 0} ta amaliyot ✅`);
+          } else {
+            showNotice(data.detail || 'O‘chirishda xatolik yuz berdi');
+          }
+        } catch (err) {
+          showNotice('Server bilan ulanishda xatolik');
+        }
+      };
+
+      const tgApp = window.Telegram?.WebApp;
+      if (tgApp && typeof tgApp.showConfirm === 'function') {
+        try {
+          tgApp.showConfirm(msg, (confirmed) => {
+            if (confirmed) runDelete();
+          });
+          return;
+        } catch (e) {}
+      }
+      if (confirm(msg)) {
+        await runDelete();
       }
     }
 

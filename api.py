@@ -278,6 +278,17 @@ def api_quick_entry(
     return {"success": True, "id": tx_id, "parsed": parsed}
 
 
+@app.delete("/api/transactions")
+def api_delete_transactions_by_period(
+    period: str = Query("all"),
+    user_id: str = Depends(get_current_user_id)
+):
+    if period not in ("day", "week", "month", "all"):
+        raise HTTPException(status_code=400, detail="Noto‘g‘ri davr tanlandi (day, week, month, all)")
+    deleted_count = db.delete_transactions_by_period(user_id=user_id, period=period)
+    return {"success": True, "deleted_count": deleted_count, "period": period}
+
+
 @app.delete("/api/transactions/{tx_id}")
 def api_delete_transaction(
     tx_id: int,

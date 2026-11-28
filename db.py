@@ -2,7 +2,7 @@ import os
 import sqlite3
 import hashlib
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional, List, Dict, Any
 import pandas as pd
 
@@ -471,6 +471,31 @@ def delete_all_transactions(user_id: Optional[str] = None):
             cur.execute(f"DELETE FROM transactions WHERE user_id = {ph}", (str(user_id),))
         else:
             cur.execute("DELETE FROM transactions")
+
+
+def delete_transactions_by_period(user_id: str, period: str = "all") -> int:
+    """Foydalanuvchining tanlangan davr bo'yicha tranzaksiyalarini o'chiradi (day, week, month, all)."""
+    u_id = str(user_id).strip()
+    today = date.today()
+    start_date = None
+    if period == "day":
+        start_date = today.isoformat()
+    elif period == "week":
+        start_date = (today - timedelta(days=6)).isoformat()
+    elif period == "month":
+        start_date = (today - timedelta(days=29)).isoformat()
+
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        if start_date:
+            cur.execute(
+                f"DELETE FROM transactions WHERE user_id = {ph} AND tx_date >= {ph}",
+                (u_id, start_date),
+            )
+        else:
+            cur.execute(f"DELETE FROM transactions WHERE user_id = {ph}", (u_id,))
+        return cur.rowcount or 0
 
 
 # ---------------------------------------------------------------------------
