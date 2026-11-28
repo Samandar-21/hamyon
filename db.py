@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import hashlib
+import uuid
 from datetime import date, datetime
 from typing import Optional, List, Dict, Any
 import pandas as pd
@@ -374,10 +375,11 @@ def add_transaction(
     income: float,
     expense: float,
     source: str = "Manual",
+    allow_duplicate: bool = True,
 ) -> Optional[int]:
     """
     Foydalanuvchining shaxsiy akkauntiga tranzaksiya qo'shadi.
-    Takroriy tranzaksiya bo'lsa (bir xil sana, izoh, summa) None qaytaradi.
+    allow_duplicate=False bo'lsa (masalan, Excel import), takroriy yozuvda None qaytaradi.
     """
     u_id = str(user_id).strip()
     # Foydalanuvchi mavjudligini ta'minlaymiz
@@ -386,6 +388,8 @@ def add_transaction(
 
     d_str = str(tx_date)
     fp = user_fingerprint(u_id, d_str, description, income, expense)
+    if allow_duplicate:
+        fp = f"{fp}_{uuid.uuid4().hex[:12]}"
 
     with get_db() as conn:
         cur = conn.cursor()
