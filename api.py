@@ -324,7 +324,7 @@ async def api_import_excel(
     user_id: str = Depends(get_current_user_id)
 ):
     try:
-        raw = read_uploaded_file(file.file)
+        raw = read_uploaded_file(file.file, filename=file.filename or "")
         if raw.empty:
             raise HTTPException(status_code=400, detail="Fayl bo‘sh yoki o‘qib bo‘lmadi")
         

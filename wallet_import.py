@@ -92,8 +92,9 @@ def build_import_mapping(raw):
     return mapping
 
 
-def read_uploaded_file(uploaded):
-    if uploaded.name.lower().endswith(".csv"):
+def read_uploaded_file(uploaded, filename: str = ""):
+    name = str(filename or getattr(uploaded, "name", "") or "").lower()
+    if name.endswith(".csv"):
         try:
             return pd.read_csv(uploaded, sep=None, engine="python", encoding="utf-8-sig")
         except UnicodeDecodeError:
