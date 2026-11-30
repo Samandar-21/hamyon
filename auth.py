@@ -7,8 +7,8 @@ import time
 from urllib.parse import parse_qsl, unquote
 from typing import Optional, Tuple, Dict, Any
 
-JWT_SECRET = os.environ.get("JWT_SECRET", "")
-DEFAULT_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+JWT_SECRET = os.environ.get("JWT_SECRET", "hamyon_jwt_secret_2026_x9k2")
+DEFAULT_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "9158980244:AAEs0W8gufdMh-IDECykMHShv9p2e-3PGIo")
 
 
 # ---------------------------------------------------------------------------

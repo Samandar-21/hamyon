@@ -149,7 +149,8 @@ def _main_reply_keyboard(user_name: str | None = None, user_id: str | None = Non
     return ReplyKeyboardMarkup(
         [
             [KeyboardButton("💰 Balans"), KeyboardButton("🧾 Oxirgi amallar")],
-            [KeyboardButton("➕ Yangi operatsiya"), KeyboardButton("🌙 Kunlik hisobot")],
+            [KeyboardButton("➕ Yangi operatsiya"), KeyboardButton("🎯 Rejalar")],
+            [KeyboardButton("🌙 Kunlik hisobot")],
         ],
         resize_keyboard=True,
     )
@@ -394,6 +395,73 @@ async def recent_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         "\n".join(lines),
         reply_markup=_start_inline_keyboard(user.first_name, user_id=tg_id),
         parse_mode="Markdown",
+    )
+
+
+async def plans_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Rejalar, maqsadlar, qarzlar va to'lovlar holatini ko'rsatadi."""
+    user = update.effective_user
+    if not user:
+        return
+    tg_id = str(user.id)
+    user_name = user.first_name or ""
+
+    goals = db.get_savings_goals(tg_id)
+    debts = db.get_debts(tg_id)
+    sched = db.get_scheduled_payments(tg_id)
+
+    df = db.load_data(user_id=tg_id)
+    budgets_df = db.load_budgets(user_id=tg_id)
+    from wallet_analytics import budget_status
+    b_status = budget_status(df, budgets_df).to_dict(orient="records")
+
+    total_budget = sum([float(b.get("Limit", 0)) for b in b_status])
+    total_spent = sum([float(b.get("Xarajat", 0)) for b in b_status])
+    progress = round((total_spent / total_budget * 100), 1) if total_budget > 0 else 0.0
+
+    lines = ["🎯 *HAMYON — Rejalar bo‘limi*\n"]
+    if total_budget > 0:
+        lines.append(f"📊 *Oylik budjet:* {total_budget:,.0f} so‘m")
+        lines.append(f"📉 *Sarflandi:* {total_spent:,.0f} so‘m ({progress}%)")
+        lines.append(f"💵 *Qoldi:* {max(0, total_budget - total_spent):,.0f} so‘m\n")
+
+    lines.append(f"🎯 *Moliyaviy maqsadlar:* {len(goals)} ta")
+    if goals:
+        for g in goals[:3]:
+            cur = float(g.get('initial_amount', 0))
+            tgt = float(g.get('target_amount', 1))
+            pct = min(100, round(cur / tgt * 100)) if tgt > 0 else 0
+            lines.append(f" • {g.get('icon', '🎯')} *{g['name']}:* {cur:,.0f} / {tgt:,.0f} ({pct}%)")
+    else:
+        lines.append(" • _Hozircha maqsadlar yo‘q_")
+
+    active_debts = [d for d in debts if d.get('status') == 'active']
+    lines.append(f"\n🤝 *Faol qarzlar:* {len(active_debts)} ta")
+    if active_debts:
+        for d in active_debts[:3]:
+            dtype = "Men olgan" if d.get('debt_type') == 'taken' else "Men bergan"
+            lines.append(f" • {dtype}: {d['person_name']} — {float(d['amount']):,.0f} so‘m")
+    else:
+        lines.append(" • _Qarz majburiyatlari yo‘q_")
+
+    pending_sched = [s for s in sched if s.get('status') == 'pending']
+    lines.append(f"\n🗓️ *Kutilayotgan to‘lovlar:* {len(pending_sched)} ta")
+    if pending_sched:
+        for s in pending_sched[:3]:
+            lines.append(f" • {s['name']}: {float(s['amount']):,.0f} so‘m ({s['pay_date']})")
+    else:
+        lines.append(" • _Kutilayotgan to‘lovlar yo‘q_")
+
+    url = _webapp_url(user_id=tg_id, user_name=user_name)
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 Mini App'da Rejalarni ochish", web_app=WebAppInfo(url=url))],
+        [InlineKeyboardButton("💰 Balans", callback_data="btn:balance"), InlineKeyboardButton("🌙 Xulosa", callback_data="btn:digest")]
+    ])
+
+    await update.effective_message.reply_text(
+        "\n".join(lines).replace(",", " "),
+        reply_markup=kb,
+        parse_mode="Markdown"
     )
 
 
@@ -757,6 +825,10 @@ def main():
 
     app.add_handler(CommandHandler("digest", daily_digest_command))
     app.add_handler(MessageHandler(filters.Regex("^🌙 Kunlik hisobot$"), daily_digest_command))
+
+    app.add_handler(CommandHandler("plans", plans_command))
+    app.add_handler(MessageHandler(filters.Regex("^🎯 Rejalar$"), plans_command))
+    app.add_handler(CallbackQueryHandler(plans_command, pattern="^btn:plans$"))
 
     app.add_handler(CallbackQueryHandler(undo_callback, pattern="^undo:"))
     app.add_handler(CallbackQueryHandler(edit_category_callback, pattern="^editcat:"))

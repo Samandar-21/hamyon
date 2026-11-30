@@ -1007,29 +1007,108 @@
       <button class="primary-btn" onclick="saveManualTransaction()">Saqlash</button>
     </div>
 
-    <!-- TAB 4: HISOBOT (REPORTS) -->
-    <div id="tab-reports" class="screen-tab">
-      <div class="top-header">
-        <div class="user-heading">Hisobot</div>
+    <!-- TAB 4: REJALAR (PLANS) -->
+    <div id="tab-plans" class="screen-tab">
+      <div class="top-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <div class="user-heading">Rejalar</div>
+        <button onclick="openPlansActionSheet()" style="background: #064E3B; color: #FFF; border: none; border-radius: 12px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(6,78,59,0.2);">
+          <span>+</span> Reja qo‘shish
+        </button>
       </div>
 
-      <div class="filter-tabs">
-        <button class="filter-btn active" onclick="setReportPeriod('Oy', this)">Oy</button>
-        <button class="filter-btn" onclick="setReportPeriod('Chorak', this)">Chorak</button>
-        <button class="filter-btn" onclick="setReportPeriod('Yil', this)">Yil</button>
-      </div>
+      <!-- 1. OYLIK UMUMIY BUDJET KARTASI -->
+      <div class="section-card" id="plans-budget-summary-card" style="background: linear-gradient(135deg, #064E3B 0%, #047857 100%); color: #FFFFFF; border-radius: 20px; padding: 18px; box-shadow: 0 10px 25px rgba(6, 78, 59, 0.25); margin-bottom: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <div style="font-size: 12px; font-weight: 800; color: #A7F3D0; text-transform: uppercase; letter-spacing: 0.5px;">Oylik Umumiy Budjet</div>
+          <span id="plans-budget-percent-badge" style="font-size: 12px; font-weight: 800; background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 10px;">0%</span>
+        </div>
 
-      <div class="section-card">
-        <div class="donut-wrap">
-          <div class="donut-circle" id="donut-circle" style="background: #E2E8F0;">
-            <div class="donut-inner">
-              <span class="donut-label">Jami chiqim</span>
-              <span class="donut-amount" id="report-total-exp">0 so‘m</span>
-            </div>
+        <div style="font-size: 26px; font-weight: 900; margin-bottom: 12px; letter-spacing: -0.5px;" id="plans-total-budget-val">0 so‘m</div>
+
+        <!-- Dinamik Progress bar -->
+        <div style="background: rgba(255,255,255,0.2); border-radius: 10px; height: 10px; overflow: hidden; margin-bottom: 12px;">
+          <div id="plans-budget-progress-bar" style="width: 0%; height: 100%; background: #34D399; border-radius: 10px; transition: width 0.5s ease, background 0.3s ease;"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.15);">
+          <div>
+            <div style="font-size: 11px; color: #A7F3D0; margin-bottom: 2px;">Sarflangan:</div>
+            <div id="plans-spent-budget-val" style="font-size: 15px; font-weight: 800; color: #FCA5A5;">0 so‘m</div>
+          </div>
+          <div>
+            <div style="font-size: 11px; color: #A7F3D0; margin-bottom: 2px;">Qolgan mablag‘:</div>
+            <div id="plans-remaining-budget-val" style="font-size: 15px; font-weight: 800; color: #6EE7B7;">0 so‘m</div>
           </div>
         </div>
 
-        <div id="report-cats-list">
+        <div id="plans-daily-recommended-box" style="margin-top: 12px; background: rgba(0,0,0,0.18); border-radius: 12px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
+          <span style="color: #D1FAE5;">💡 Kunlik tavsiya etilgan:</span>
+          <span id="plans-daily-val" style="font-weight: 800; color: #FFF;">0 so‘m/kun</span>
+        </div>
+      </div>
+
+      <!-- 2. AQLLI MOLIYAVIY TAVSIYALAR (SMART INSIGHTS) -->
+      <div class="section-card" style="border-left: 4px solid #059669; background: #ECFDF5; padding: 12px 14px; margin-bottom: 14px; border-radius: 14px;">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+          <span style="font-size: 16px;">✨</span>
+          <span style="font-size: 12px; font-weight: 800; color: #065F46; text-transform: uppercase;">Aqlli moliyaviy tavsiya</span>
+        </div>
+        <div id="plans-smart-insight-text" style="font-size: 13px; color: #047857; line-height: 1.45; font-weight: 600;">
+          Rejalaringiz tahlil qilinmoqda...
+        </div>
+      </div>
+
+      <!-- 3. TO'RTTA ASOSIY MODUL NAVIGATSIYA TABS -->
+      <div class="filter-tabs" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px;">
+        <button class="filter-btn active" id="btn-module-goals" onclick="switchPlansModule('goals', this)" style="white-space: nowrap; flex: 1;">🎯 Maqsadlar</button>
+        <button class="filter-btn" id="btn-module-budgets" onclick="switchPlansModule('budgets', this)" style="white-space: nowrap; flex: 1;">📊 Budjet</button>
+        <button class="filter-btn" id="btn-module-debts" onclick="switchPlansModule('debts', this)" style="white-space: nowrap; flex: 1;">🤝 Qarzlar</button>
+        <button class="filter-btn" id="btn-module-scheduled" onclick="switchPlansModule('scheduled', this)" style="white-space: nowrap; flex: 1;">🗓️ To‘lovlar</button>
+      </div>
+
+      <!-- MODUL 1: MOLIYAVIY MAQSADLAR -->
+      <div id="module-plans-goals" class="plans-module-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <div style="font-size: 14px; font-weight: 800; color: var(--text-dark);">Moliyaviy maqsadlarim</div>
+          <button onclick="openModal('add-goal')" style="border: none; background: #ECFDF5; color: #059669; font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;">+ Yangi maqsad</button>
+        </div>
+        <div id="goals-list-container">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- MODUL 2: BUDJET REJALASHTIRISH -->
+      <div id="module-plans-budgets" class="plans-module-content" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <div style="font-size: 14px; font-weight: 800; color: var(--text-dark);">Kategoriyalar bo‘yicha budjet</div>
+          <button onclick="openModal('budget')" style="border: none; background: #ECFDF5; color: #059669; font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;">⚙️ Limit belgilash</button>
+        </div>
+        <div id="budgets-breakdown-container">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- MODUL 3: QARZLAR NAZORATI -->
+      <div id="module-plans-debts" class="plans-module-content" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <div style="display: flex; gap: 4px; background: #F1F5F9; padding: 3px; border-radius: 8px;">
+            <button id="btn-debt-taken" onclick="switchDebtType('taken', this)" class="filter-btn active" style="font-size: 11px; padding: 4px 10px;">Men olgan</button>
+            <button id="btn-debt-given" onclick="switchDebtType('given', this)" class="filter-btn" style="font-size: 11px; padding: 4px 10px;">Men bergan</button>
+          </div>
+          <button onclick="openModal('add-debt')" style="border: none; background: #ECFDF5; color: #059669; font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;">+ Qarz qo‘shish</button>
+        </div>
+        <div id="debts-list-container">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- MODUL 4: REJALASHTIRILGAN TO'LOVLAR -->
+      <div id="module-plans-scheduled" class="plans-module-content" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <div style="font-size: 14px; font-weight: 800; color: var(--text-dark);">Kutilayotgan to‘lovlar</div>
+          <button onclick="openModal('add-scheduled')" style="border: none; background: #ECFDF5; color: #059669; font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;">+ To‘lov rejalash</button>
+        </div>
+        <div id="scheduled-list-container">
           <!-- Rendered by JS -->
         </div>
       </div>
@@ -1211,6 +1290,212 @@
       </div>
     </div>
 
+    <!-- MODAL: REJA AMALLARI TEZKOR TANLOVI -->
+    <div id="modal-plans-actions" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title">Yangi reja yaratish</div>
+          <button class="close-btn" onclick="closeModal('plans-actions')">✕</button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 10px 0;">
+          <button class="primary-btn" onclick="closeModal('plans-actions'); openModal('add-goal');" style="background: #F0FDF4; color: #166534; border: 1px solid #BBF7D0; text-align: left; display: flex; align-items: center; gap: 12px; font-weight: 700;">
+            <span style="font-size: 20px;">🎯</span>
+            <div>
+              <div>Moliyaviy maqsad</div>
+              <div style="font-size: 11px; color: #15803D; font-weight: 500;">Avtomobil, uy, sayohat yoki jamg‘arma</div>
+            </div>
+          </button>
+          <button class="primary-btn" onclick="closeModal('plans-actions'); openModal('budget');" style="background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; text-align: left; display: flex; align-items: center; gap: 12px; font-weight: 700;">
+            <span style="font-size: 20px;">📊</span>
+            <div>
+              <div>Budjet va limit belgilash</div>
+              <div style="font-size: 11px; color: #1D4ED8; font-weight: 500;">Kategoriyalar bo‘yicha oylik xarajat chegarasi</div>
+            </div>
+          </button>
+          <button class="primary-btn" onclick="closeModal('plans-actions'); openModal('add-debt');" style="background: #FFF7ED; color: #9A3412; border: 1px solid #FED7AA; text-align: left; display: flex; align-items: center; gap: 12px; font-weight: 700;">
+            <span style="font-size: 20px;">🤝</span>
+            <div>
+              <div>Qarz nazorati</div>
+              <div style="font-size: 11px; color: #C2410C; font-weight: 500;">Men olgan yoki bergan qarzlarni yozish</div>
+            </div>
+          </button>
+          <button class="primary-btn" onclick="closeModal('plans-actions'); openModal('add-scheduled');" style="background: #FAF5FF; color: #6B21A8; border: 1px solid #E9D5FF; text-align: left; display: flex; align-items: center; gap: 12px; font-weight: 700;">
+            <span style="font-size: 20px;">🗓️</span>
+            <div>
+              <div>Rejalashtirilgan to‘lov</div>
+              <div style="font-size: 11px; color: #7E22CE; font-weight: 500;">Kredit, ijara, internet yoki kommunal to‘lovlar</div>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: YANGI MAQSAD YARATISH -->
+    <div id="modal-add-goal" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title" id="goal-modal-title">🎯 Yangi moliyaviy maqsad</div>
+          <button class="close-btn" onclick="closeModal('add-goal')">✕</button>
+        </div>
+        <input type="hidden" id="goal-edit-id" value="" />
+        <div class="auth-input-group">
+          <label class="auth-label">Maqsad nomi</label>
+          <input type="text" id="goal-name-input" class="auth-input" placeholder="Masalan: Yangi telefon, Dam olish..." />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Kategoriya</label>
+          <select id="goal-category-select" class="form-select" onchange="onGoalCategoryChange(this.value)">
+            <option value="Avtomobil">🚗 Avtomobil</option>
+            <option value="Uy-joy">🏠 Uy-joy</option>
+            <option value="Telefon">📱 Telefon</option>
+            <option value="Sayohat">✈️ Sayohat</option>
+            <option value="Ta’lim">🎓 Ta’lim</option>
+            <option value="Biznes">💼 Biznes</option>
+            <option value="Favqulodda jamg‘arma">🛡️ Favqulodda jamg‘arma</option>
+            <option value="Boshqa">🎯 Boshqa</option>
+          </select>
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Kerakli umumiy summa (so‘m)</label>
+          <input type="number" id="goal-target-amount-input" class="auth-input" placeholder="Masalan: 15 000 000" />
+        </div>
+        <div class="auth-input-group" id="goal-initial-amount-group">
+          <label class="auth-label">Boshlang‘ich jamg‘arma (mavjud bo‘lsa)</label>
+          <input type="number" id="goal-initial-amount-input" class="auth-input" placeholder="0" />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Yakunlash muddati</label>
+          <input type="date" id="goal-end-date-input" class="auth-input" />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Izoh (ixtiyoriy)</label>
+          <input type="text" id="goal-note-input" class="auth-input" placeholder="Qo‘shimcha eslatma..." />
+        </div>
+        <button class="auth-btn-primary" onclick="saveGoalForm()">Saqlash</button>
+      </div>
+    </div>
+
+    <!-- MODAL: JAMG'ARMAGA PUL QO'SHISH / YECHISH -->
+    <div id="modal-transact-goal" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title" id="transact-goal-modal-title">💰 Mablag‘ qo‘shish</div>
+          <button class="close-btn" onclick="closeModal('transact-goal')">✕</button>
+        </div>
+        <input type="hidden" id="transact-goal-id" value="" />
+        <input type="hidden" id="transact-goal-type" value="deposit" />
+        <div id="transact-goal-info" style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;"></div>
+        <div class="auth-input-group">
+          <label class="auth-label">Summa (so‘m)</label>
+          <input type="number" id="transact-goal-amount" class="auth-input" placeholder="Summani kiriting..." />
+        </div>
+        <button class="auth-btn-primary" id="transact-goal-btn" onclick="submitGoalTransaction()">Tasdiqlash</button>
+      </div>
+    </div>
+
+    <!-- MODAL: YANGI QARZ YOZISH -->
+    <div id="modal-add-debt" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title">🤝 Qarz qayd etish</div>
+          <button class="close-btn" onclick="closeModal('add-debt')">✕</button>
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Qarz turi</label>
+          <select id="debt-type-select" class="form-select">
+            <option value="taken">📥 Men qarz oldim</option>
+            <option value="given">📤 Men qarz berdim</option>
+          </select>
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Shaxsning ismi</label>
+          <input type="text" id="debt-person-input" class="auth-input" placeholder="Kimdan / Kimga..." />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Qarz summasi (so‘m)</label>
+          <input type="number" id="debt-amount-input" class="auth-input" placeholder="Masalan: 1 000 000" />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Qaytarish muddati</label>
+          <input type="date" id="debt-due-date-input" class="auth-input" />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Izoh (ixtiyoriy)</label>
+          <input type="text" id="debt-note-input" class="auth-input" placeholder="Eslatma..." />
+        </div>
+        <button class="auth-btn-primary" onclick="saveDebtForm()">Saqlash</button>
+      </div>
+    </div>
+
+    <!-- MODAL: QARZ QAYTARISH -->
+    <div id="modal-repay-debt" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title">💸 Qarzni qaytarish</div>
+          <button class="close-btn" onclick="closeModal('repay-debt')">✕</button>
+        </div>
+        <input type="hidden" id="repay-debt-id" value="" />
+        <div id="repay-debt-info" style="font-size: 14px; font-weight: 700; color: #1E293B; margin-bottom: 12px;"></div>
+        <div class="auth-input-group">
+          <label class="auth-label">Qaytariladigan summa (so‘m)</label>
+          <input type="number" id="repay-debt-amount" class="auth-input" placeholder="Summani kiriting..." />
+        </div>
+        <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+          <button class="quick-btn" onclick="setFullRepayDebt()" style="flex: 1;">To‘liq qaytarish</button>
+        </div>
+        <button class="auth-btn-primary" onclick="submitRepayDebt()">To‘lovni tasdiqlash</button>
+      </div>
+    </div>
+
+    <!-- MODAL: REJALASHTIRILGAN TO'LOV QO'SHISH -->
+    <div id="modal-add-scheduled" class="modal-overlay">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div class="modal-title">🗓️ Yangi to‘lov rejalash</div>
+          <button class="close-btn" onclick="closeModal('add-scheduled')">✕</button>
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">To‘lov nomi</label>
+          <input type="text" id="scheduled-name-input" class="auth-input" placeholder="Masalan: Uy ijarasi, Wi-Fi, Kredit..." />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">To‘lov summasi (so‘m)</label>
+          <input type="number" id="scheduled-amount-input" class="auth-input" placeholder="Masalan: 350 000" />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Kategoriya</label>
+          <select id="scheduled-category-select" class="form-select">
+            <option value="Kredit">🏦 Kredit</option>
+            <option value="Ijara">🏠 Ijara</option>
+            <option value="Internet">🌐 Internet</option>
+            <option value="Kommunal xizmatlar">⚡ Kommunal xizmatlar</option>
+            <option value="Mobil aloqa">📱 Mobil aloqa</option>
+            <option value="Obunalar">📺 Obunalar</option>
+            <option value="Ta’lim">🎓 Ta’lim</option>
+            <option value="Boshqa">📌 Boshqa</option>
+          </select>
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">To‘lov sanasi</label>
+          <input type="date" id="scheduled-date-input" class="auth-input" />
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Takrorlanish davri</label>
+          <select id="scheduled-repeat-select" class="form-select">
+            <option value="monthly">Har oy (oylik)</option>
+            <option value="once">Bir martalik</option>
+            <option value="weekly">Har hafta</option>
+            <option value="yearly">Har yili</option>
+          </select>
+        </div>
+        <div class="auth-input-group">
+          <label class="auth-label">Izoh (ixtiyoriy)</label>
+          <input type="text" id="scheduled-note-input" class="auth-input" placeholder="Qo‘shimcha ma’lumot..." />
+        </div>
+        <button class="auth-btn-primary" onclick="saveScheduledPaymentForm()">Saqlash</button>
+      </div>
+    </div>
+
     <!-- BOTTOM NAVIGATION -->
     <div class="bottom-nav">
       <button class="nav-item active" onclick="switchTab('home', this)">
@@ -1222,9 +1507,9 @@
         <span>Tranzaksiyalar</span>
       </button>
       <div class="fab-center" onclick="switchTab('add')">+</div>
-      <button class="nav-item" onclick="switchTab('reports', this)">
-        <span class="nav-icon">📊</span>
-        <span>Hisobot</span>
+      <button class="nav-item" id="nav-btn-plans" onclick="switchTab('plans', this)">
+        <span class="nav-icon">🎯</span>
+        <span>Rejalar</span>
       </button>
       <button class="nav-item" onclick="switchTab('profile', this)">
         <span class="nav-icon">👤</span>
@@ -1433,11 +1718,14 @@
       if (el) {
         el.classList.add('active');
       } else {
-        const navMap = { home: 0, transactions: 1, reports: 3, profile: 4 };
+        const navMap = { home: 0, transactions: 1, plans: 3, reports: 3, profile: 4 };
         const navItems = document.querySelectorAll('.nav-item');
         if (navMap[tabId] !== undefined && navItems[navMap[tabId]]) {
           navItems[navMap[tabId]].classList.add('active');
         }
+      }
+      if (tabId === 'plans') {
+        loadPlansData();
       }
       window.scrollTo(0, 0);
     }
@@ -1751,7 +2039,8 @@
           updateDailyDigestSection();
         }
 
-        // 3. Reports API (Hisobot bo'limi tahlili va doiraviy diagramma)
+        // 3. Rejalar (Plans) va Hisobot ma'lumotlari
+        await loadPlansData();
         await loadReportsData();
 
         // 4. Budgets (Byudjetlar xarajat foizlari)
@@ -1982,6 +2271,622 @@
         } else {
           const err = await res.json().catch(() => ({}));
           showNotice(err.detail || 'Xabarni aniqlab bo‘lmadi');
+        }
+      } catch (e) {
+        showNotice('Ulanish xatosi');
+      }
+    }
+
+    // ---------------------------------------------------------------------------
+    // REJALAR (PLANS) MODULLARI VA FUNKSIYALARI
+    // ---------------------------------------------------------------------------
+    let plansDataCache = {
+      overview: null,
+      goals: [],
+      debts: [],
+      scheduled: []
+    };
+    let activePlansModule = 'goals';
+    let currentDebtFilter = 'taken';
+
+    async function loadPlansData() {
+      try {
+        const [ovRes, goalsRes, debtsRes, schedRes] = await Promise.all([
+          apiFetch('/api/plans/overview'),
+          apiFetch('/api/goals'),
+          apiFetch('/api/debts'),
+          apiFetch('/api/scheduled-payments')
+        ]);
+
+        if (ovRes.ok) plansDataCache.overview = await ovRes.json();
+        if (goalsRes.ok) plansDataCache.goals = await goalsRes.json();
+        if (debtsRes.ok) plansDataCache.debts = await debtsRes.json();
+        if (schedRes.ok) plansDataCache.scheduled = await schedRes.json();
+
+        renderPlansOverview();
+        renderGoals();
+        renderBudgetsBreakdown();
+        renderDebts();
+        renderScheduledPayments();
+      } catch (e) {
+        console.error('Plans data load error:', e);
+      }
+    }
+
+    function renderPlansOverview() {
+      const ov = plansDataCache.overview;
+      if (!ov) return;
+
+      const totalEl = document.getElementById('plans-total-budget-val');
+      const spentEl = document.getElementById('plans-spent-budget-val');
+      const remEl = document.getElementById('plans-remaining-budget-val');
+      const dailyEl = document.getElementById('plans-daily-val');
+      const badgeEl = document.getElementById('plans-budget-percent-badge');
+      const barEl = document.getElementById('plans-budget-progress-bar');
+      const insightEl = document.getElementById('plans-smart-insight-text');
+
+      if (totalEl) totalEl.innerText = fmt(ov.monthly_budget);
+      if (spentEl) spentEl.innerText = fmt(ov.spent);
+      if (remEl) remEl.innerText = fmt(ov.remaining);
+      if (dailyEl) dailyEl.innerText = `${fmt(ov.daily_recommended)} / kun`;
+      if (badgeEl) badgeEl.innerText = `${ov.progress}% sarflandi`;
+
+      // Rang berish (0-69% yashil, 70-89% sariq, 90-99% to'q sariq, 100%+ qizil)
+      let pColor = '#10B981';
+      if (ov.progress >= 100) pColor = '#EF4444';
+      else if (ov.progress >= 90) pColor = '#F97316';
+      else if (ov.progress >= 70) pColor = '#F59E0B';
+
+      if (barEl) {
+        barEl.style.width = Math.min(100, ov.progress) + '%';
+        barEl.style.background = pColor;
+      }
+      if (badgeEl) badgeEl.style.color = pColor === '#10B981' ? '#A7F3D0' : '#FECACA';
+
+      if (insightEl && ov.insights && ov.insights.length > 0) {
+        insightEl.innerText = ov.insights[0];
+      }
+    }
+
+    function switchPlansModule(mod, el) {
+      activePlansModule = mod;
+      document.querySelectorAll('#tab-plans .filter-tabs .filter-btn').forEach(b => b.classList.remove('active'));
+      if (el) el.classList.add('active');
+
+      document.querySelectorAll('.plans-module-content').forEach(c => c.style.display = 'none');
+      const target = document.getElementById('module-plans-' + mod);
+      if (target) target.style.display = 'block';
+    }
+
+    function openPlansActionSheet() {
+      openModal('plans-actions');
+    }
+
+    // --- 1. MOLIYAVIY MAQSADLAR ---
+    function renderGoals() {
+      const container = document.getElementById('goals-list-container');
+      if (!container) return;
+      const goals = plansDataCache.goals || [];
+
+      if (goals.length === 0) {
+        container.innerHTML = `
+          <div style="background: #FFF; border-radius: 16px; padding: 24px 16px; text-align: center; border: 1px dashed #CBD5E1;">
+            <div style="font-size: 32px; margin-bottom: 8px;">🎯</div>
+            <div style="font-weight: 700; font-size: 14px; color: #1E293B; margin-bottom: 4px;">Hozircha maqsadlar yo‘q</div>
+            <div style="font-size: 12px; color: #64748B; margin-bottom: 14px;">Mashina, uy, yangi telefon yoki ta’til uchun pul jamg‘arishni boshlang!</div>
+            <button onclick="openModal('add-goal')" class="quick-btn" style="background: #064E3B; color: #FFF; margin: 0 auto; display: inline-block;">+ Birinchi maqsadni qo‘shish</button>
+          </div>
+        `;
+        return;
+      }
+
+      const today = new Date();
+      container.innerHTML = goals.map(g => {
+        const cur = parseFloat(g.initial_amount || 0);
+        const tgt = parseFloat(g.target_amount || 1);
+        const pct = Math.min(100, Math.round((cur / tgt) * 100));
+        const remAmt = Math.max(0, tgt - cur);
+
+        let daysLeft = 0;
+        let monthsLeft = 1;
+        if (g.end_date) {
+          const eDate = new Date(g.end_date);
+          daysLeft = Math.max(0, Math.ceil((eDate - today) / (1000 * 3600 * 24)));
+          monthsLeft = Math.max(1, Math.ceil(daysLeft / 30));
+        }
+        const neededPerMonth = Math.round(remAmt / monthsLeft);
+        const isCompleted = cur >= tgt;
+
+        return `
+          <div class="section-card" style="margin-bottom: 12px; border: 1px solid #E2E8F0; padding: 14px; position: relative;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="font-size: 24px; background: #F1F5F9; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center;">
+                  ${g.icon || '🎯'}
+                </div>
+                <div>
+                  <div style="font-weight: 800; font-size: 15px; color: #0F172A;">${g.name}</div>
+                  <div style="font-size: 11px; color: #64748B;">${g.category} • ${daysLeft} kun qoldi</div>
+                </div>
+              </div>
+              <div style="text-align: right;">
+                <span style="font-size: 13px; font-weight: 800; color: ${isCompleted ? '#10B981' : '#059669'};">${pct}%</span>
+              </div>
+            </div>
+
+            <!-- Progress bar -->
+            <div style="background: #E2E8F0; border-radius: 8px; height: 8px; overflow: hidden; margin-bottom: 10px;">
+              <div style="width: ${pct}%; height: 100%; background: ${isCompleted ? '#10B981' : 'linear-gradient(90deg, #10B981, #059669)'}; border-radius: 8px; transition: width 0.4s ease;"></div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 8px;">
+              <span style="color: #64748B;">Yig‘ildi: <b style="color: #0F172A;">${fmt(cur)}</b></span>
+              <span style="color: #64748B;">Maqsad: <b style="color: #0F172A;">${fmt(tgt)}</b></span>
+            </div>
+
+            ${isCompleted ? `
+              <div style="background: #DCFCE7; color: #15803D; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; text-align: center; margin-bottom: 10px;">
+                🎉 Tabriklaymiz! Maqsad 100% bajarildi!
+              </div>
+            ` : `
+              <div style="font-size: 11px; color: #475569; margin-bottom: 10px; background: #F8FAFC; padding: 6px 10px; border-radius: 8px;">
+                Oyiga ~<b>${fmt(neededPerMonth)}</b> ajratsangiz, muddatida yetasiz.
+              </div>
+            `}
+
+            <!-- Tugmalar -->
+            <div style="display: flex; gap: 6px; border-top: 1px solid #F1F5F9; padding-top: 10px;">
+              <button onclick="openGoalTransact(${g.id}, 'deposit')" style="flex: 2; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; padding: 7px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;">
+                ➕ Pul qo‘shish
+              </button>
+              <button onclick="openGoalTransact(${g.id}, 'withdraw')" style="flex: 2; background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; padding: 7px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;">
+                ➖ Yechish
+              </button>
+              <button onclick="editGoal(${g.id})" style="background: #F8FAFC; color: #475569; border: 1px solid #E2E8F0; padding: 7px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;">
+                ✏️
+              </button>
+              <button onclick="deleteGoal(${g.id})" style="background: #F8FAFC; color: #DC2626; border: 1px solid #E2E8F0; padding: 7px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;">
+                🗑️
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function onGoalCategoryChange(cat) {
+      const iconMap = {
+        'Avtomobil': '🚗',
+        'Uy-joy': '🏠',
+        'Telefon': '📱',
+        'Sayohat': '✈️',
+        'Ta’lim': '🎓',
+        'Biznes': '💼',
+        'Favqulodda jamg‘arma': '🛡️',
+        'Boshqa': '🎯'
+      };
+      window.currentGoalIcon = iconMap[cat] || '🎯';
+    }
+
+    async function saveGoalForm() {
+      const editId = document.getElementById('goal-edit-id').value;
+      const name = document.getElementById('goal-name-input').value.trim();
+      const category = document.getElementById('goal-category-select').value;
+      const target_amount = parseFloat(document.getElementById('goal-target-amount-input').value) || 0;
+      const initial_amount = parseFloat(document.getElementById('goal-initial-amount-input').value) || 0;
+      const end_date = document.getElementById('goal-end-date-input').value;
+      const note = document.getElementById('goal-note-input').value.trim();
+      const icon = window.currentGoalIcon || '🎯';
+
+      if (!name) return showNotice('Maqsad nomini kiriting!');
+      if (target_amount <= 0) return showNotice('Maqsad summasini to‘g‘ri kiriting!');
+      if (!end_date) return showNotice('Yakunlash muddatini tanlang!');
+
+      try {
+        if (editId) {
+          const res = await apiFetch(`/api/goals/${editId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, category, icon, target_amount, end_date, note })
+          });
+          if (res.ok) {
+            showNotice('Maqsad yangilandi! ✅');
+            closeModal('add-goal');
+            await loadPlansData();
+          }
+        } else {
+          const res = await apiFetch('/api/goals', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, category, icon, target_amount, initial_amount, end_date, note })
+          });
+          if (res.ok) {
+            showNotice('Yangi maqsad yaratildi! 🎯');
+            closeModal('add-goal');
+            await loadPlansData();
+          }
+        }
+      } catch (e) {
+        showNotice('Xatolik yuz berdi!');
+      }
+    }
+
+    function editGoal(id) {
+      const g = (plansDataCache.goals || []).find(x => x.id === id);
+      if (!g) return;
+      document.getElementById('goal-edit-id').value = g.id;
+      document.getElementById('goal-name-input').value = g.name;
+      document.getElementById('goal-category-select').value = g.category;
+      document.getElementById('goal-target-amount-input').value = g.target_amount;
+      document.getElementById('goal-end-date-input').value = g.end_date;
+      document.getElementById('goal-note-input').value = g.note || '';
+      document.getElementById('goal-modal-title').innerText = '✏️ Maqsadni tahrirlash';
+      document.getElementById('goal-initial-amount-group').style.display = 'none';
+      openModal('add-goal');
+    }
+
+    async function deleteGoal(id) {
+      if (!confirm('Ushbu maqsadni o‘chirmoqchimisiz?')) return;
+      try {
+        const res = await apiFetch(`/api/goals/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          showNotice('Maqsad o‘chirildi! 🗑️');
+          await loadPlansData();
+        }
+      } catch (e) {
+        showNotice('Xatolik yuz berdi!');
+      }
+    }
+
+    function openGoalTransact(id, type) {
+      const g = (plansDataCache.goals || []).find(x => x.id === id);
+      if (!g) return;
+      document.getElementById('transact-goal-id').value = id;
+      document.getElementById('transact-goal-type').value = type;
+      document.getElementById('transact-goal-amount').value = '';
+      document.getElementById('transact-goal-modal-title').innerText = type === 'deposit' ? `💰 «${g.name}»ga pul qo‘shish` : `💸 «${g.name}»dan pul yechish`;
+      document.getElementById('transact-goal-info').innerText = `Hozirgi jamg‘arma: ${fmt(g.initial_amount)} (Maqsad: ${fmt(g.target_amount)})`;
+      document.getElementById('transact-goal-btn').innerText = type === 'deposit' ? 'Mablag‘ qo‘shish' : 'Mablag‘ yechish';
+      openModal('transact-goal');
+    }
+
+    async function submitGoalTransaction() {
+      const id = document.getElementById('transact-goal-id').value;
+      const type = document.getElementById('transact-goal-type').value;
+      const amt = parseFloat(document.getElementById('transact-goal-amount').value) || 0;
+      if (amt <= 0) return showNotice('Summani to‘g‘ri kiriting!');
+
+      try {
+        const res = await apiFetch(`/api/goals/${id}/${type}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: amt })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          closeModal('transact-goal');
+          if (data.is_completed) {
+            showNotice(`🎉 Qoyil! «${data.name}» maqsadingiz 100% ga yetdi!`);
+          } else {
+            showNotice('Amaliyot muvaffaqiyatli bajarildi! ✅');
+          }
+          await loadPlansData();
+        } else {
+          showNotice(data.detail || 'Xatolik yuz berdi');
+        }
+      } catch (e) {
+        showNotice('Ulanish xatosi');
+      }
+    }
+
+    // --- 2. BUDJET MODULI ---
+    function renderBudgetsBreakdown() {
+      const container = document.getElementById('budgets-breakdown-container');
+      if (!container) return;
+      const bList = plansDataCache.overview?.budgets_list || [];
+
+      if (bList.length === 0) {
+        container.innerHTML = `
+          <div style="background: #FFF; border-radius: 16px; padding: 20px; text-align: center; border: 1px dashed #CBD5E1;">
+            <div style="font-size: 28px; margin-bottom: 6px;">📊</div>
+            <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">Limitlar belgilanmagan</div>
+            <div style="font-size: 12px; color: #64748B; margin-bottom: 12px;">Xarajatlarni me’yorida ushlash uchun har bir kategoriya bo‘yicha oylik limit o‘rnating.</div>
+            <button onclick="openModal('budget')" class="quick-btn" style="background: #064E3B; color: #FFF; margin: 0 auto; display: inline-block;">Limit o‘rnatish</button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = bList.map(b => {
+        const pct = parseFloat(b.Foiz || 0);
+        let barColor = '#10B981';
+        if (pct >= 100) barColor = '#EF4444';
+        else if (pct >= 90) barColor = '#F97316';
+        else if (pct >= 70) barColor = '#F59E0B';
+
+        return `
+          <div class="section-card" style="margin-bottom: 10px; padding: 12px; border: 1px solid #E2E8F0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span style="font-weight: 700; font-size: 14px; color: #0F172A;">${b.Kategoriya}</span>
+              <span style="font-weight: 800; font-size: 13px; color: ${barColor};">${pct}%</span>
+            </div>
+            <div style="background: #F1F5F9; border-radius: 6px; height: 7px; overflow: hidden; margin-bottom: 8px;">
+              <div style="width: ${Math.min(100, pct)}%; height: 100%; background: ${barColor}; border-radius: 6px;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #64748B;">
+              <span>Sarflandi: <b style="color: #0F172A;">${fmt(b.Xarajat)}</b></span>
+              <span>Limit: <b style="color: #0F172A;">${fmt(b.Limit)}</b></span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // --- 3. QARZLAR MODULI ---
+    function switchDebtType(type, el) {
+      currentDebtFilter = type;
+      document.getElementById('btn-debt-taken').classList.toggle('active', type === 'taken');
+      document.getElementById('btn-debt-given').classList.toggle('active', type === 'given');
+      renderDebts();
+    }
+
+    function renderDebts() {
+      const container = document.getElementById('debts-list-container');
+      if (!container) return;
+      const allDebts = plansDataCache.debts || [];
+      const debts = allDebts.filter(d => d.debt_type === currentDebtFilter);
+
+      if (debts.length === 0) {
+        const titleText = currentDebtFilter === 'taken' ? 'Men olgan qarzlar yo‘q' : 'Men bergan qarzlar yo‘q';
+        container.innerHTML = `
+          <div style="background: #FFF; border-radius: 16px; padding: 24px 16px; text-align: center; border: 1px dashed #CBD5E1;">
+            <div style="font-size: 32px; margin-bottom: 6px;">🤝</div>
+            <div style="font-weight: 700; font-size: 14px; color: #1E293B; margin-bottom: 4px;">${titleText}</div>
+            <div style="font-size: 12px; color: #64748B; margin-bottom: 12px;">Qarzlarni aniq qayd etib, eslatmalarni unutmang.</div>
+            <button onclick="openModal('add-debt')" class="quick-btn" style="background: #064E3B; color: #FFF; margin: 0 auto; display: inline-block;">+ Qarz yozish</button>
+          </div>
+        `;
+        return;
+      }
+
+      const today = new Date().toISOString().split('T')[0];
+      container.innerHTML = debts.map(d => {
+        const isPaid = d.status === 'paid' || parseFloat(d.amount) <= 0;
+        const isOverdue = !isPaid && d.due_date && d.due_date < today;
+
+        return `
+          <div class="section-card" style="margin-bottom: 10px; padding: 12px; border: 1px solid ${isOverdue ? '#FECACA' : '#E2E8F0'}; background: ${isOverdue ? '#FFF5F5' : '#FFF'};">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+              <div>
+                <div style="font-weight: 800; font-size: 14px; color: #0F172A;">${d.person_name}</div>
+                <div style="font-size: 11px; color: #64748B;">Muddati: ${d.due_date || 'Noma’lum'}</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-weight: 900; font-size: 15px; color: ${currentDebtFilter === 'taken' ? '#DC2626' : '#15803D'};">${fmt(d.amount)}</div>
+                ${isPaid ? `
+                  <span style="font-size: 10px; background: #DCFCE7; color: #15803D; padding: 2px 6px; border-radius: 6px; font-weight: 700;">To‘langan</span>
+                ` : isOverdue ? `
+                  <span style="font-size: 10px; background: #FEE2E2; color: #DC2626; padding: 2px 6px; border-radius: 6px; font-weight: 700;">⚠️ Muddati o‘tgan</span>
+                ` : `
+                  <span style="font-size: 10px; background: #FEF3C7; color: #B45309; padding: 2px 6px; border-radius: 6px; font-weight: 700;">⏳ Kutilmoqda</span>
+                `}
+              </div>
+            </div>
+            ${d.note ? `<div style="font-size: 11px; color: #64748B; margin-bottom: 8px;">Izoh: ${d.note}</div>` : ''}
+
+            <div style="display: flex; gap: 6px; border-top: 1px solid #F1F5F9; padding-top: 8px; margin-top: 6px;">
+              ${!isPaid ? `
+                <button onclick="openRepayDebt(${d.id})" style="flex: 1; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; padding: 6px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
+                  💸 Qarzni qaytarish
+                </button>
+              ` : ''}
+              <button onclick="deleteDebt(${d.id})" style="background: #F8FAFC; color: #DC2626; border: 1px solid #E2E8F0; padding: 6px 12px; border-radius: 8px; font-size: 11px; cursor: pointer;">
+                🗑️ O‘chirish
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function saveDebtForm() {
+      const debt_type = document.getElementById('debt-type-select').value;
+      const person_name = document.getElementById('debt-person-input').value.trim();
+      const amount = parseFloat(document.getElementById('debt-amount-input').value) || 0;
+      const due_date = document.getElementById('debt-due-date-input').value;
+      const note = document.getElementById('debt-note-input').value.trim();
+
+      if (!person_name) return showNotice('Shaxsning ismini kiriting!');
+      if (amount <= 0) return showNotice('Summani to‘g‘ri kiriting!');
+      if (!due_date) return showNotice('Qaytarish muddatini tanlang!');
+
+      try {
+        const res = await apiFetch('/api/debts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ debt_type, person_name, amount, due_date, note })
+        });
+        if (res.ok) {
+          showNotice('Qarz muvaffaqiyatli yozildi! ✅');
+          closeModal('add-debt');
+          await loadPlansData();
+        } else {
+          showNotice('Xatolik yuz berdi');
+        }
+      } catch (e) {
+        showNotice('Ulanish xatosi');
+      }
+    }
+
+    function openRepayDebt(id) {
+      const d = (plansDataCache.debts || []).find(x => x.id === id);
+      if (!d) return;
+      document.getElementById('repay-debt-id').value = id;
+      document.getElementById('repay-debt-info').innerText = `${d.person_name} — Qoldiq qarz: ${fmt(d.amount)}`;
+      document.getElementById('repay-debt-amount').value = d.amount;
+      window.currentRepayMax = parseFloat(d.amount);
+      openModal('repay-debt');
+    }
+
+    function setFullRepayDebt() {
+      if (window.currentRepayMax) {
+        document.getElementById('repay-debt-amount').value = window.currentRepayMax;
+      }
+    }
+
+    async function submitRepayDebt() {
+      const id = document.getElementById('repay-debt-id').value;
+      const amount = parseFloat(document.getElementById('repay-debt-amount').value) || 0;
+      if (amount <= 0) return showNotice('Summani to‘g‘ri kiriting!');
+
+      try {
+        const res = await apiFetch(`/api/debts/${id}/repay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount })
+        });
+        if (res.ok) {
+          showNotice('Qarz to‘lovi qabul qilindi! ✅');
+          closeModal('repay-debt');
+          await loadPlansData();
+        } else {
+          showNotice('Xatolik yuz berdi');
+        }
+      } catch (e) {
+        showNotice('Ulanish xatosi');
+      }
+    }
+
+    async function deleteDebt(id) {
+      if (!confirm('Ushbu qarz yozuvini o‘chirmoqchimisiz?')) return;
+      try {
+        const res = await apiFetch(`/api/debts/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          showNotice('Qarz o‘chirildi! 🗑️');
+          await loadPlansData();
+        }
+      } catch (e) {
+        showNotice('Xatolik yuz berdi');
+      }
+    }
+
+    // --- 4. REJALASHTIRILGAN TO'LOVLAR ---
+    function renderScheduledPayments() {
+      const container = document.getElementById('scheduled-list-container');
+      if (!container) return;
+      const payments = plansDataCache.scheduled || [];
+
+      if (payments.length === 0) {
+        container.innerHTML = `
+          <div style="background: #FFF; border-radius: 16px; padding: 24px 16px; text-align: center; border: 1px dashed #CBD5E1;">
+            <div style="font-size: 32px; margin-bottom: 6px;">🗓️</div>
+            <div style="font-weight: 700; font-size: 14px; color: #1E293B; margin-bottom: 4px;">Kutilayotgan to‘lovlar yo‘q</div>
+            <div style="font-size: 12px; color: #64748B; margin-bottom: 12px;">Ijara, internet, kredit yoki obunalarni rejalashtiring.</div>
+            <button onclick="openModal('add-scheduled')" class="quick-btn" style="background: #064E3B; color: #FFF; margin: 0 auto; display: inline-block;">+ To‘lov qo‘shish</button>
+          </div>
+        `;
+        return;
+      }
+
+      const today = new Date().toISOString().split('T')[0];
+      const repeatMap = { 'monthly': 'Har oy', 'once': 'Bir martalik', 'weekly': 'Har hafta', 'yearly': 'Har yili' };
+
+      container.innerHTML = payments.map(p => {
+        const isPaid = p.status === 'paid';
+        const isToday = !isPaid && p.pay_date === today;
+        const isOverdue = !isPaid && p.pay_date < today;
+
+        return `
+          <div class="section-card" style="margin-bottom: 10px; padding: 12px; border: 1px solid ${isToday ? '#FDE68A' : isOverdue ? '#FECACA' : '#E2E8F0'}; background: ${isToday ? '#FFFBEB' : '#FFF'};">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+              <div>
+                <div style="font-weight: 800; font-size: 14px; color: #0F172A;">${p.name}</div>
+                <div style="font-size: 11px; color: #64748B;">${p.category} • ${p.pay_date} (${repeatMap[p.repeat_interval] || 'Oylik'})</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-weight: 900; font-size: 15px; color: #0F172A;">${fmt(p.amount)}</div>
+                ${isPaid ? `
+                  <span style="font-size: 10px; background: #DCFCE7; color: #15803D; padding: 2px 6px; border-radius: 6px; font-weight: 700;">To‘langan</span>
+                ` : isToday ? `
+                  <span style="font-size: 10px; background: #FEF3C7; color: #B45309; padding: 2px 6px; border-radius: 6px; font-weight: 800;">🔔 Bugun to‘lanadi</span>
+                ` : isOverdue ? `
+                  <span style="font-size: 10px; background: #FEE2E2; color: #DC2626; padding: 2px 6px; border-radius: 6px; font-weight: 700;">⚠️ Muddati o‘tgan</span>
+                ` : `
+                  <span style="font-size: 10px; background: #F1F5F9; color: #475569; padding: 2px 6px; border-radius: 6px; font-weight: 700;">⏳ Kutilmoqda</span>
+                `}
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 6px; border-top: 1px solid #F1F5F9; padding-top: 8px; margin-top: 6px;">
+              ${!isPaid ? `
+                <button onclick="completeScheduledPayment(${p.id})" style="flex: 1; background: #064E3B; color: #FFFFFF; border: none; padding: 7px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
+                  ✓ To‘landi deb belgilash
+                </button>
+              ` : ''}
+              <button onclick="deleteScheduledPayment(${p.id})" style="background: #F8FAFC; color: #DC2626; border: 1px solid #E2E8F0; padding: 7px 12px; border-radius: 8px; font-size: 11px; cursor: pointer;">
+                🗑️ O‘chirish
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function saveScheduledPaymentForm() {
+      const name = document.getElementById('scheduled-name-input').value.trim();
+      const amount = parseFloat(document.getElementById('scheduled-amount-input').value) || 0;
+      const category = document.getElementById('scheduled-category-select').value;
+      const pay_date = document.getElementById('scheduled-date-input').value;
+      const repeat_interval = document.getElementById('scheduled-repeat-select').value;
+      const note = document.getElementById('scheduled-note-input').value.trim();
+
+      if (!name) return showNotice('To‘lov nomini kiriting!');
+      if (amount <= 0) return showNotice('Summani to‘g‘ri kiriting!');
+      if (!pay_date) return showNotice('To‘lov sanasini tanlang!');
+
+      try {
+        const res = await apiFetch('/api/scheduled-payments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, amount, category, pay_date, repeat_interval, note })
+        });
+        if (res.ok) {
+          showNotice('To‘lov muvaffaqiyatli rejalashtirildi! 🗓️');
+          closeModal('add-scheduled');
+          await loadPlansData();
+        } else {
+          showNotice('Xatolik yuz berdi');
+        }
+      } catch (e) {
+        showNotice('Ulanish xatosi');
+      }
+    }
+
+    async function completeScheduledPayment(id) {
+      if (!confirm('Ushbu to‘lov amalga oshirildimi? Xarajat avtomatik qayd etiladi va balans yangilanadi.')) return;
+      try {
+        const res = await apiFetch(`/api/scheduled-payments/${id}/complete`, { method: 'POST' });
+        if (res.ok) {
+          showNotice('To‘lov bajarildi va xarajatga yozildi! ✅');
+          await loadAllData();
+          await loadPlansData();
+        } else {
+          showNotice('Xatolik yuz berdi');
+        }
+      } catch (e) {
+        showNotice('Ulanish xatosi');
+      }
+    }
+
+    async function deleteScheduledPayment(id) {
+      if (!confirm('Ushbu to‘lovni o‘chirmoqchimisiz?')) return;
+      try {
+        const res = await apiFetch(`/api/scheduled-payments/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          showNotice('To‘lov o‘chirildi! 🗑️');
+          await loadPlansData();
+        } else {
+          showNotice('Xatolik yuz berdi');
         }
       } catch (e) {
         showNotice('Ulanish xatosi');

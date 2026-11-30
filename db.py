@@ -147,6 +147,69 @@ def init_db():
                 details TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS savings_goals (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+                name VARCHAR NOT NULL,
+                category VARCHAR NOT NULL,
+                icon VARCHAR NOT NULL DEFAULT '🎯',
+                target_amount DOUBLE PRECISION NOT NULL,
+                initial_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+                start_date VARCHAR NOT NULL,
+                end_date VARCHAR NOT NULL,
+                note TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS savings_transactions (
+                id SERIAL PRIMARY KEY,
+                goal_id INTEGER NOT NULL REFERENCES savings_goals(id) ON DELETE CASCADE,
+                amount DOUBLE PRECISION NOT NULL,
+                type VARCHAR NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS debts (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+                person_name VARCHAR NOT NULL,
+                debt_type VARCHAR NOT NULL,
+                amount DOUBLE PRECISION NOT NULL,
+                taken_at VARCHAR NOT NULL,
+                due_date VARCHAR NOT NULL,
+                note TEXT,
+                status VARCHAR DEFAULT 'active',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS debt_payments (
+                id SERIAL PRIMARY KEY,
+                debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+                amount DOUBLE PRECISION NOT NULL,
+                paid_at VARCHAR NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS scheduled_payments (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+                name VARCHAR NOT NULL,
+                amount DOUBLE PRECISION NOT NULL,
+                pay_date VARCHAR NOT NULL,
+                category VARCHAR NOT NULL,
+                repeat_interval VARCHAR NOT NULL DEFAULT 'monthly',
+                status VARCHAR DEFAULT 'pending',
+                note TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS notifications (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+                type VARCHAR NOT NULL,
+                payload TEXT NOT NULL,
+                sent_at VARCHAR,
+                status VARCHAR NOT NULL DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             """)
         else:
             # SQLite sxemasi
@@ -198,7 +261,7 @@ def init_db():
                 last_login TEXT
             );
             """)
-            cur.execute("""
+            cur.executescript("""
             CREATE TABLE IF NOT EXISTS audit_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 admin_id INTEGER,
@@ -206,6 +269,69 @@ def init_db():
                 action TEXT NOT NULL,
                 ip_address TEXT,
                 details TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS savings_goals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                icon TEXT NOT NULL DEFAULT '🎯',
+                target_amount REAL NOT NULL,
+                initial_amount REAL NOT NULL DEFAULT 0,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                note TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS savings_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                goal_id INTEGER NOT NULL REFERENCES savings_goals(id) ON DELETE CASCADE,
+                amount REAL NOT NULL,
+                type TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS debts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                person_name TEXT NOT NULL,
+                debt_type TEXT NOT NULL,
+                amount REAL NOT NULL,
+                taken_at TEXT NOT NULL,
+                due_date TEXT NOT NULL,
+                note TEXT,
+                status TEXT DEFAULT 'active',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS debt_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+                amount REAL NOT NULL,
+                paid_at TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS scheduled_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                amount REAL NOT NULL,
+                pay_date TEXT NOT NULL,
+                category TEXT NOT NULL,
+                repeat_interval TEXT NOT NULL DEFAULT 'monthly',
+                status TEXT DEFAULT 'pending',
+                note TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                type TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                sent_at TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
             """)
@@ -683,6 +809,179 @@ def migrate_sqlite_to_postgres(sqlite_path: str = SQLITE_DB_PATH, default_user_i
         }
     finally:
         sqlite_conn.close()
+
+
+
+# ---------------------------------------------------------------------------
+# REJALAR (PLANS) MODULLARI: MAQSADLAR, QARZLAR, REJALASHTIRILGAN TO'LOVLAR
+# ---------------------------------------------------------------------------
+def get_savings_goals(user_id: str) -> List[Dict[str, Any]]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            SELECT id, user_id, name, category, icon, target_amount, initial_amount, start_date, end_date, note, created_at, updated_at
+            FROM savings_goals
+            WHERE user_id = {ph}
+            ORDER BY id DESC
+        """, (str(user_id),))
+        rows = cur.fetchall()
+        cols = ["id", "user_id", "name", "category", "icon", "target_amount", "initial_amount", "start_date", "end_date", "note", "created_at", "updated_at"]
+        return [dict(zip(cols, r)) for r in rows]
+
+def add_savings_goal(user_id: str, name: str, category: str, icon: str, target_amount: float, initial_amount: float, start_date: str, end_date: str, note: str = "") -> Dict[str, Any]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            INSERT INTO savings_goals (user_id, name, category, icon, target_amount, initial_amount, start_date, end_date, note)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})
+        """, (str(user_id), name, category, icon or "🎯", float(target_amount), float(initial_amount or 0), str(start_date), str(end_date), note or ""))
+        goal_id = cur.lastrowid if not IS_POSTGRES else cur.execute("SELECT LASTVAL()").fetchone()[0]
+        return {"id": goal_id, "name": name, "target_amount": target_amount, "initial_amount": initial_amount}
+
+def update_savings_goal(user_id: str, goal_id: int, name: str, category: str, icon: str, target_amount: float, end_date: str, note: str = "") -> bool:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            UPDATE savings_goals
+            SET name = {ph}, category = {ph}, icon = {ph}, target_amount = {ph}, end_date = {ph}, note = {ph}, updated_at = CURRENT_TIMESTAMP
+            WHERE id = {ph} AND user_id = {ph}
+        """, (name, category, icon, float(target_amount), str(end_date), note, int(goal_id), str(user_id)))
+        return cur.rowcount > 0
+
+def delete_savings_goal(user_id: str, goal_id: int) -> bool:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"DELETE FROM savings_transactions WHERE goal_id = {ph}", (int(goal_id),))
+        cur.execute(f"DELETE FROM savings_goals WHERE id = {ph} AND user_id = {ph}", (int(goal_id), str(user_id)))
+        return cur.rowcount > 0
+
+def transact_savings_goal(user_id: str, goal_id: int, amount: float, tx_type: str = "deposit") -> Dict[str, Any]:
+    """Jamg'armaga pul qo'shish yoki yechish. Xarajatda dublyaj bo'lmasligi uchun ichki transfer sifatida yuritiladi."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"SELECT initial_amount, target_amount, name FROM savings_goals WHERE id = {ph} AND user_id = {ph}", (int(goal_id), str(user_id)))
+        row = cur.fetchone()
+        if not row:
+            return {"success": False, "error": "Maqsad topilmadi"}
+        current_amount, target, name = float(row[0]), float(row[1]), row[2]
+        amt = float(amount)
+        if tx_type == "withdraw" and amt > current_amount:
+            return {"success": False, "error": "Mablag' yetarli emas"}
+        new_amount = current_amount + amt if tx_type == "deposit" else current_amount - amt
+        cur.execute(f"INSERT INTO savings_transactions (goal_id, amount, type) VALUES ({ph}, {ph}, {ph})", (int(goal_id), amt, tx_type))
+        cur.execute(f"UPDATE savings_goals SET initial_amount = {ph}, updated_at = CURRENT_TIMESTAMP WHERE id = {ph}", (new_amount, int(goal_id)))
+        is_completed = (new_amount >= target) and (tx_type == "deposit")
+        return {"success": True, "new_amount": new_amount, "target_amount": target, "is_completed": is_completed, "name": name}
+
+# Qarzlar
+def get_debts(user_id: str) -> List[Dict[str, Any]]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            SELECT id, user_id, person_name, debt_type, amount, taken_at, due_date, note, status, created_at, updated_at
+            FROM debts
+            WHERE user_id = {ph}
+            ORDER BY status ASC, due_date ASC
+        """, (str(user_id),))
+        rows = cur.fetchall()
+        cols = ["id", "user_id", "person_name", "debt_type", "amount", "taken_at", "due_date", "note", "status", "created_at", "updated_at"]
+        return [dict(zip(cols, r)) for r in rows]
+
+def add_debt(user_id: str, person_name: str, debt_type: str, amount: float, taken_at: str, due_date: str, note: str = "") -> Dict[str, Any]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            INSERT INTO debts (user_id, person_name, debt_type, amount, taken_at, due_date, note, status)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'active')
+        """, (str(user_id), person_name, debt_type, float(amount), str(taken_at), str(due_date), note or ""))
+        debt_id = cur.lastrowid if not IS_POSTGRES else cur.execute("SELECT LASTVAL()").fetchone()[0]
+        return {"id": debt_id, "person_name": person_name, "amount": amount, "debt_type": debt_type}
+
+def repay_debt(user_id: str, debt_id: int, amount: float) -> Dict[str, Any]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"SELECT amount, person_name, debt_type FROM debts WHERE id = {ph} AND user_id = {ph}", (int(debt_id), str(user_id)))
+        row = cur.fetchone()
+        if not row:
+            return {"success": False, "error": "Qarz topilmadi"}
+        current_amount, person, dtype = float(row[0]), row[1], row[2]
+        amt = float(amount)
+        new_amount = max(0.0, current_amount - amt)
+        new_status = "paid" if new_amount <= 0 else "active"
+        cur.execute(f"INSERT INTO debt_payments (debt_id, amount, paid_at) VALUES ({ph}, {ph}, CURRENT_TIMESTAMP)", (int(debt_id), amt))
+        cur.execute(f"UPDATE debts SET amount = {ph}, status = {ph}, updated_at = CURRENT_TIMESTAMP WHERE id = {ph}", (new_amount, new_status, int(debt_id)))
+        return {"success": True, "remaining_amount": new_amount, "status": new_status, "person_name": person}
+
+def delete_debt(user_id: str, debt_id: int) -> bool:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"DELETE FROM debt_payments WHERE debt_id = {ph}", (int(debt_id),))
+        cur.execute(f"DELETE FROM debts WHERE id = {ph} AND user_id = {ph}", (int(debt_id), str(user_id)))
+        return cur.rowcount > 0
+
+# Rejalashtirilgan to'lovlar
+def get_scheduled_payments(user_id: str) -> List[Dict[str, Any]]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            SELECT id, user_id, name, amount, pay_date, category, repeat_interval, status, note, created_at, updated_at
+            FROM scheduled_payments
+            WHERE user_id = {ph}
+            ORDER BY status ASC, pay_date ASC
+        """, (str(user_id),))
+        rows = cur.fetchall()
+        cols = ["id", "user_id", "name", "amount", "pay_date", "category", "repeat_interval", "status", "note", "created_at", "updated_at"]
+        return [dict(zip(cols, r)) for r in rows]
+
+def add_scheduled_payment(user_id: str, name: str, amount: float, pay_date: str, category: str, repeat_interval: str = "monthly", note: str = "") -> Dict[str, Any]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            INSERT INTO scheduled_payments (user_id, name, amount, pay_date, category, repeat_interval, status, note)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'pending', {ph})
+        """, (str(user_id), name, float(amount), str(pay_date), category, repeat_interval or "monthly", note or ""))
+        p_id = cur.lastrowid if not IS_POSTGRES else cur.execute("SELECT LASTVAL()").fetchone()[0]
+        return {"id": p_id, "name": name, "amount": amount, "pay_date": pay_date}
+
+def complete_scheduled_payment(user_id: str, payment_id: int) -> Dict[str, Any]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"SELECT name, amount, category, pay_date FROM scheduled_payments WHERE id = {ph} AND user_id = {ph}", (int(payment_id), str(user_id)))
+        row = cur.fetchone()
+        if not row:
+            return {"success": False, "error": "To'lov topilmadi"}
+        name, amount, category, pdate = row[0], float(row[1]), row[2], row[3]
+        # Xarajat tranzaksiyasini avtomatik yaratish
+        add_transaction(
+            user_id=str(user_id),
+            tx_date=str(date.today()),
+            description=f"To'lov: {name}",
+            category=category or "Kommunal",
+            income=0.0,
+            expense=amount,
+            source="Rejalashtirilgan to'lov"
+        )
+        cur.execute(f"UPDATE scheduled_payments SET status = 'paid', updated_at = CURRENT_TIMESTAMP WHERE id = {ph}", (int(payment_id),))
+        return {"success": True, "name": name, "amount": amount}
+
+def delete_scheduled_payment(user_id: str, payment_id: int) -> bool:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"DELETE FROM scheduled_payments WHERE id = {ph} AND user_id = {ph}", (int(payment_id), str(user_id)))
+        return cur.rowcount > 0
 
 
 # Avtomatik ishga tushganda jadvallarni tekshirib tayyorlash
