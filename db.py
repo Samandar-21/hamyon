@@ -210,6 +210,58 @@ def init_db():
                 status VARCHAR NOT NULL DEFAULT 'pending',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS notification_settings (
+                user_id VARCHAR PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+                daily_tip_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                daily_tip_time VARCHAR NOT NULL DEFAULT '09:00',
+                inactivity_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                inactivity_reminder_time VARCHAR NOT NULL DEFAULT '19:00',
+                daily_report_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                daily_report_time VARCHAR NOT NULL DEFAULT '21:00',
+                weekly_report_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                weekly_report_time VARCHAR NOT NULL DEFAULT '21:00',
+                monthly_report_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                monthly_report_time VARCHAR NOT NULL DEFAULT '09:00',
+                budget_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                goal_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                payment_reminders_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                timezone VARCHAR NOT NULL DEFAULT 'Asia/Tashkent',
+                last_tip_id INTEGER,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS notification_logs (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+                notification_type VARCHAR NOT NULL,
+                title VARCHAR,
+                message TEXT NOT NULL,
+                idempotency_key VARCHAR NOT NULL UNIQUE,
+                status VARCHAR NOT NULL DEFAULT 'pending',
+                error_message TEXT,
+                sent_at VARCHAR,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_notif_logs_user_created ON notification_logs(user_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS scheduled_notifications (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+                notification_type VARCHAR NOT NULL,
+                scheduled_for VARCHAR NOT NULL,
+                payload TEXT NOT NULL DEFAULT '{}',
+                status VARCHAR NOT NULL DEFAULT 'pending',
+                idempotency_key VARCHAR NOT NULL UNIQUE,
+                sent_at VARCHAR,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_sched_notif_status_time ON scheduled_notifications(status, scheduled_for);
+            CREATE TABLE IF NOT EXISTS financial_tips (
+                id SERIAL PRIMARY KEY,
+                category VARCHAR NOT NULL,
+                title VARCHAR NOT NULL,
+                content TEXT NOT NULL,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             """)
         else:
             # SQLite sxemasi
@@ -334,6 +386,58 @@ def init_db():
                 status TEXT NOT NULL DEFAULT 'pending',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS notification_settings (
+                user_id TEXT PRIMARY KEY,
+                daily_tip_enabled INTEGER NOT NULL DEFAULT 1,
+                daily_tip_time TEXT NOT NULL DEFAULT '09:00',
+                inactivity_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+                inactivity_reminder_time TEXT NOT NULL DEFAULT '19:00',
+                daily_report_enabled INTEGER NOT NULL DEFAULT 1,
+                daily_report_time TEXT NOT NULL DEFAULT '21:00',
+                weekly_report_enabled INTEGER NOT NULL DEFAULT 1,
+                weekly_report_time TEXT NOT NULL DEFAULT '21:00',
+                monthly_report_enabled INTEGER NOT NULL DEFAULT 1,
+                monthly_report_time TEXT NOT NULL DEFAULT '09:00',
+                budget_alerts_enabled INTEGER NOT NULL DEFAULT 1,
+                goal_alerts_enabled INTEGER NOT NULL DEFAULT 1,
+                payment_reminders_enabled INTEGER NOT NULL DEFAULT 1,
+                timezone TEXT NOT NULL DEFAULT 'Asia/Tashkent',
+                last_tip_id INTEGER,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS notification_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                notification_type TEXT NOT NULL,
+                title TEXT,
+                message TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                error_message TEXT,
+                sent_at TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_notif_logs_user_created ON notification_logs(user_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS scheduled_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                notification_type TEXT NOT NULL,
+                scheduled_for TEXT NOT NULL,
+                payload TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'pending',
+                idempotency_key TEXT NOT NULL UNIQUE,
+                sent_at TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_sched_notif_status_time ON scheduled_notifications(status, scheduled_for);
+            CREATE TABLE IF NOT EXISTS financial_tips (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
             """)
 
             # Mavjud SQLite jadvallariga user_id ustunini xavfsiz qo'shish (ma'lumotlarni saqlagan holda)
@@ -358,6 +462,78 @@ def init_db():
                 cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_uq_user_fingerprint ON transactions(user_id, fingerprint)")
             except Exception:
                 pass
+
+        # Moliyaviy maslahatlar jadvalini boshlang'ich o'zbekcha maslahatlar bilan to'ldirish
+        _seed_financial_tips_cursor(cur)
+
+
+DEFAULT_FINANCIAL_TIPS = [
+    (
+        "Jamg‘arma",
+        "50/30/20 qoidasi",
+        "Har oylik daromadingizning 50% qismini zaruriy ehtiyojlarga, 30% qismini shaxsiy istaklarga va kamida 20% qismini jamg‘armaga ajrating.",
+    ),
+    (
+        "Jamg‘arma",
+        "Avval o‘zingizga to‘lang",
+        "Daromad kelgan zahoti xarajat qilishdan oldin kamida 10% qismini alohida maqsad yoki favqulodda jamg‘armaga o‘tkazing.",
+    ),
+    (
+        "Xarajatlarni boshqarish",
+        "24 soatlik qoida",
+        "Rejadan tashqari xarid qilishdan oldin 24 soat kuting. Ko‘pincha bir kundan keyin bu xarid unchalik zarur emasligi ma’lum bo‘ladi.",
+    ),
+    (
+        "Byudjet",
+        "Kategoriya limitlari",
+        "Eng ko‘p pul ketadigan 3 ta kategoriya (masalan, oziq-ovqat, transport, kofe) uchun oylik limit belgilang — bu oy oxiridagi kutilmagan taqchillikning oldini oladi.",
+    ),
+    (
+        "Moliyaviy intizom",
+        "Har bir summani qayd eting",
+        "Mayda kundalik xarajatlarni (taksi, ichimlik, shirinlik) ham darhol yozib boring. Oy oxirida aynan mayda xarajatlar byudjetning katta qismini egallashi mumkin.",
+    ),
+    (
+        "Maqsadlar",
+        "Katta maqsadni kichik qadamlarga bo‘ling",
+        "Yillik katta moliyaviy maqsadingizni 12 oyga yoki haftalarga bo‘lib chiqing. Har oy aniq belgilangan summani ajratish natijaga tezroq olib keladi.",
+    ),
+    (
+        "Jamg‘arma",
+        "Favqulodda xavfsizlik yostig‘i",
+        "Kutilmagan vaziyatlar uchun kamida 3–6 oylik asosiy xarajatlaringizga teng zaxira jamg‘arma yaratish moliyaviy xotirjamlik beradi.",
+    ),
+    (
+        "Xarajatlarni boshqarish",
+        "Obunalar auditi",
+        "Har oy oxirida ishlatmayotgan pullik obunalar va xizmatlarni tekshirib, keraksizlarini bekor qiling — yil davomida katta mablag‘ tejaladi.",
+    ),
+    (
+        "Moliyaviy intizom",
+        "Qarzlarni nazoratda tuting",
+        "Yangi qarz olishdan oldin joriy majburiyatlaringiz oy daromadingizning 30% idan oshmasligiga ishonch hosil qiling.",
+    ),
+    (
+        "Byudjet",
+        "Bozorlik ro‘yxati bilan xarid qiling",
+        "Do‘konga borishdan oldin aniq ro‘yxat tuzib oling. Bu ortiqcha va impulsiv xarajatlarning 20–25% gacha qisqarishiga yordam beradi.",
+    ),
+]
+
+
+def _seed_financial_tips_cursor(cur) -> None:
+    try:
+        cur.execute("SELECT COUNT(*) FROM financial_tips")
+        count = cur.fetchone()[0]
+        if count == 0:
+            ph = "%s" if IS_POSTGRES else "?"
+            for cat, title, content in DEFAULT_FINANCIAL_TIPS:
+                cur.execute(
+                    f"INSERT INTO financial_tips (category, title, content, is_active) VALUES ({ph}, {ph}, {ph}, {ph})",
+                    (cat, title, content, True if IS_POSTGRES else 1),
+                )
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -952,17 +1128,44 @@ def add_scheduled_payment(user_id: str, name: str, amount: float, pay_date: str,
             VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'pending', {ph})
         """, (str(user_id), name, float(amount), str(pay_date), category, repeat_interval or "monthly", note or ""))
         p_id = cur.lastrowid if not IS_POSTGRES else cur.execute("SELECT LASTVAL()").fetchone()[0]
-        return {"id": p_id, "name": name, "amount": amount, "pay_date": pay_date}
+
+    # 1 kun oldingi bildirishnomani scheduled_notifications jadvaliga yozib qo'yamiz
+    try:
+        import json as _json
+        pay_dt = datetime.strptime(str(pay_date), "%Y-%m-%d").date()
+        remind_dt = pay_dt - timedelta(days=1)
+        scheduled_for = f"{remind_dt.isoformat()} 09:00"
+        idem_key = f"payment_reminder:{str(user_id)}:{p_id}:{pay_date}"
+        payload_json = _json.dumps({
+            "payment_id": p_id,
+            "name": name,
+            "amount": float(amount),
+            "pay_date": str(pay_date),
+            "category": category,
+        }, ensure_ascii=False)
+        upsert_scheduled_notification(
+            user_id=str(user_id),
+            notification_type="payment_reminder",
+            scheduled_for=scheduled_for,
+            payload_json=payload_json,
+            idempotency_key=idem_key,
+        )
+    except Exception:
+        pass
+
+    return {"id": p_id, "name": name, "amount": amount, "pay_date": pay_date}
 
 def complete_scheduled_payment(user_id: str, payment_id: int) -> Dict[str, Any]:
     with get_db() as conn:
         cur = conn.cursor()
         ph = "%s" if IS_POSTGRES else "?"
-        cur.execute(f"SELECT name, amount, category, pay_date FROM scheduled_payments WHERE id = {ph} AND user_id = {ph}", (int(payment_id), str(user_id)))
+        cur.execute(f"SELECT name, amount, category, pay_date, status FROM scheduled_payments WHERE id = {ph} AND user_id = {ph}", (int(payment_id), str(user_id)))
         row = cur.fetchone()
         if not row:
             return {"success": False, "error": "To'lov topilmadi"}
-        name, amount, category, pdate = row[0], float(row[1]), row[2], row[3]
+        name, amount, category, pdate, status = row[0], float(row[1]), row[2], row[3], row[4]
+        if status == "paid":
+            return {"success": False, "error": "Ushbu to'lov allaqachon to'langan"}
         # Xarajat tranzaksiyasini avtomatik yaratish
         add_transaction(
             user_id=str(user_id),
@@ -974,14 +1177,400 @@ def complete_scheduled_payment(user_id: str, payment_id: int) -> Dict[str, Any]:
             source="Rejalashtirilgan to'lov"
         )
         cur.execute(f"UPDATE scheduled_payments SET status = 'paid', updated_at = CURRENT_TIMESTAMP WHERE id = {ph}", (int(payment_id),))
-        return {"success": True, "name": name, "amount": amount}
+        try:
+            cur.execute(f"UPDATE scheduled_notifications SET status = 'cancelled' WHERE user_id = {ph} AND idempotency_key = {ph} AND status = 'pending'", (str(user_id), f"payment_reminder:{str(user_id)}:{payment_id}:{pdate}"))
+        except Exception:
+            pass
+        return {"success": True, "name": name, "amount": amount, "category": category or "Kommunal"}
 
 def delete_scheduled_payment(user_id: str, payment_id: int) -> bool:
     with get_db() as conn:
         cur = conn.cursor()
         ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"SELECT pay_date FROM scheduled_payments WHERE id = {ph} AND user_id = {ph}", (int(payment_id), str(user_id)))
+        row = cur.fetchone()
+        if row:
+            pdate = row[0]
+            try:
+                cur.execute(
+                    f"UPDATE scheduled_notifications SET status = 'cancelled' WHERE user_id = {ph} AND idempotency_key = {ph} AND status = 'pending'",
+                    (str(user_id), f"payment_reminder:{str(user_id)}:{payment_id}:{pdate}"),
+                )
+            except Exception:
+                pass
         cur.execute(f"DELETE FROM scheduled_payments WHERE id = {ph} AND user_id = {ph}", (int(payment_id), str(user_id)))
         return cur.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# SMART BILDIRISHNOMALAR (NOTIFICATIONS) CRUD VA IDEMPOTENCY FUNKSIYALARI
+# ---------------------------------------------------------------------------
+DEFAULT_NOTIFICATION_SETTINGS = {
+    "daily_tip_enabled": True,
+    "daily_tip_time": "09:00",
+    "inactivity_reminder_enabled": True,
+    "inactivity_reminder_time": "19:00",
+    "daily_report_enabled": True,
+    "daily_report_time": "21:00",
+    "weekly_report_enabled": True,
+    "weekly_report_time": "21:00",
+    "monthly_report_enabled": True,
+    "monthly_report_time": "09:00",
+    "budget_alerts_enabled": True,
+    "goal_alerts_enabled": True,
+    "payment_reminders_enabled": True,
+    "timezone": "Asia/Tashkent",
+    "last_tip_id": None,
+}
+
+_NOTIF_SETTING_COLS = [
+    "user_id",
+    "daily_tip_enabled",
+    "daily_tip_time",
+    "inactivity_reminder_enabled",
+    "inactivity_reminder_time",
+    "daily_report_enabled",
+    "daily_report_time",
+    "weekly_report_enabled",
+    "weekly_report_time",
+    "monthly_report_enabled",
+    "monthly_report_time",
+    "budget_alerts_enabled",
+    "goal_alerts_enabled",
+    "payment_reminders_enabled",
+    "timezone",
+    "last_tip_id",
+    "updated_at",
+]
+
+
+def _row_to_notif_settings(row) -> Dict[str, Any]:
+    d = dict(zip(_NOTIF_SETTING_COLS, row))
+    for k in (
+        "daily_tip_enabled",
+        "inactivity_reminder_enabled",
+        "daily_report_enabled",
+        "weekly_report_enabled",
+        "monthly_report_enabled",
+        "budget_alerts_enabled",
+        "goal_alerts_enabled",
+        "payment_reminders_enabled",
+    ):
+        d[k] = bool(d[k])
+    d["updated_at"] = str(d["updated_at"]) if d.get("updated_at") else None
+    return d
+
+
+def get_notification_settings(user_id: str) -> Dict[str, Any]:
+    u_id = str(user_id).strip()
+    if not user_exists(u_id):
+        register_or_update_user(u_id, first_name="Foydalanuvchi")
+
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cols_sql = ", ".join(_NOTIF_SETTING_COLS)
+        cur.execute(f"SELECT {cols_sql} FROM notification_settings WHERE user_id = {ph}", (u_id,))
+        row = cur.fetchone()
+        if not row:
+            if IS_POSTGRES:
+                cur.execute(
+                    "INSERT INTO notification_settings (user_id) VALUES (%s) ON CONFLICT (user_id) DO NOTHING",
+                    (u_id,),
+                )
+            else:
+                cur.execute(
+                    "INSERT OR IGNORE INTO notification_settings (user_id) VALUES (?)",
+                    (u_id,),
+                )
+            cur.execute(f"SELECT {cols_sql} FROM notification_settings WHERE user_id = {ph}", (u_id,))
+            row = cur.fetchone()
+        return _row_to_notif_settings(row)
+
+
+def update_notification_settings(user_id: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+    u_id = str(user_id).strip()
+    get_notification_settings(u_id)
+
+    bool_fields = {
+        "daily_tip_enabled",
+        "inactivity_reminder_enabled",
+        "daily_report_enabled",
+        "weekly_report_enabled",
+        "monthly_report_enabled",
+        "budget_alerts_enabled",
+        "goal_alerts_enabled",
+        "payment_reminders_enabled",
+    }
+    time_fields = {
+        "daily_tip_time",
+        "inactivity_reminder_time",
+        "daily_report_time",
+        "weekly_report_time",
+        "monthly_report_time",
+    }
+
+    set_clauses = []
+    values = []
+    for k, v in updates.items():
+        if v is None:
+            continue
+        if k in bool_fields:
+            set_clauses.append(f"{k} = {'%s' if IS_POSTGRES else '?'}")
+            values.append(bool(v) if IS_POSTGRES else (1 if bool(v) else 0))
+        elif k in time_fields:
+            # HH:MM formatini tekshirish
+            val_str = str(v).strip()
+            try:
+                parts = val_str.split(":")
+                hh, mm = int(parts[0]), int(parts[1])
+                if not (0 <= hh <= 23 and 0 <= mm <= 59):
+                    raise ValueError("Vaqt oralig'i noto'g'ri")
+                val_str = f"{hh:02d}:{mm:02d}"
+            except Exception:
+                raise ValueError(f"Noto'g'ri vaqt formati ({k}): {v}. HH:MM bo'lishi kerak.")
+            set_clauses.append(f"{k} = {'%s' if IS_POSTGRES else '?'}")
+            values.append(val_str)
+        elif k == "timezone":
+            set_clauses.append(f"timezone = {'%s' if IS_POSTGRES else '?'}")
+            values.append(str(v).strip() or "Asia/Tashkent")
+
+    if set_clauses:
+        ph = "%s" if IS_POSTGRES else "?"
+        values.append(u_id)
+        with get_db() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                f"UPDATE notification_settings SET {', '.join(set_clauses)}, updated_at = CURRENT_TIMESTAMP WHERE user_id = {ph}",
+                tuple(values),
+            )
+
+    return get_notification_settings(u_id)
+
+
+def update_last_tip_id(user_id: str, tip_id: int) -> None:
+    u_id = str(user_id).strip()
+    get_notification_settings(u_id)
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"UPDATE notification_settings SET last_tip_id = {ph}, updated_at = CURRENT_TIMESTAMP WHERE user_id = {ph}",
+            (int(tip_id), u_id),
+        )
+
+
+def get_next_financial_tip(user_id: str, last_tip_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """Ketma-ket bir xil maslahat tushmasligini ta'minlab keyingi faol maslahatni tanlaydi."""
+    if last_tip_id is None:
+        settings = get_notification_settings(user_id)
+        last_tip_id = settings.get("last_tip_id")
+
+    with get_db() as conn:
+        cur = conn.cursor()
+        active_val = True if IS_POSTGRES else 1
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"SELECT id, category, title, content FROM financial_tips WHERE is_active = {ph} ORDER BY id ASC",
+            (active_val,),
+        )
+        rows = cur.fetchall()
+        if not rows:
+            return None
+
+        tips = [{"id": r[0], "category": r[1], "title": r[2], "content": r[3]} for r in rows]
+        if len(tips) == 1:
+            return tips[0]
+
+        if last_tip_id is not None:
+            for idx, t in enumerate(tips):
+                if t["id"] == int(last_tip_id):
+                    return tips[(idx + 1) % len(tips)]
+        return tips[0]
+
+
+def claim_notification_log(
+    user_id: str,
+    notification_type: str,
+    title: str,
+    message: str,
+    idempotency_key: str,
+) -> Optional[int]:
+    """
+    Idempotency kaliti yordamida xabarni yuborish huquqini atomar band qiladi.
+    Agar shu idempotency_key allaqachon mavjud bo'lsa None qaytaradi (takroriy yuborilmaydi).
+    """
+    u_id = str(user_id).strip()
+    with get_db() as conn:
+        cur = conn.cursor()
+        if IS_POSTGRES:
+            cur.execute("""
+                INSERT INTO notification_logs (user_id, notification_type, title, message, idempotency_key, status)
+                VALUES (%s, %s, %s, %s, %s, 'pending')
+                ON CONFLICT (idempotency_key) DO NOTHING
+                RETURNING id
+            """, (u_id, notification_type, title, message, idempotency_key))
+            row = cur.fetchone()
+            return row[0] if row else None
+        else:
+            cur.execute("""
+                INSERT OR IGNORE INTO notification_logs (user_id, notification_type, title, message, idempotency_key, status)
+                VALUES (?, ?, ?, ?, ?, 'pending')
+            """, (u_id, notification_type, title, message, idempotency_key))
+            if cur.rowcount == 0:
+                return None
+            return cur.lastrowid
+
+
+def finalize_notification_log(
+    log_id: int,
+    status: str,
+    error_message: str = "",
+    sent_at: Optional[str] = None,
+) -> None:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"UPDATE notification_logs SET status = {ph}, error_message = {ph}, sent_at = {ph} WHERE id = {ph}",
+            (status, str(error_message or ""), sent_at, int(log_id)),
+        )
+
+
+def get_notification_history(user_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+    u_id = str(user_id).strip()
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            SELECT id, user_id, notification_type, title, message, idempotency_key, status, error_message, sent_at, created_at
+            FROM notification_logs
+            WHERE user_id = {ph}
+            ORDER BY id DESC
+            LIMIT {int(limit)}
+        """, (u_id,))
+        rows = cur.fetchall()
+        cols = ["id", "user_id", "notification_type", "title", "message", "idempotency_key", "status", "error_message", "sent_at", "created_at"]
+        res = []
+        for r in rows:
+            item = dict(zip(cols, r))
+            item["sent_at"] = str(item["sent_at"]) if item.get("sent_at") else None
+            item["created_at"] = str(item["created_at"]) if item.get("created_at") else None
+            res.append(item)
+        return res
+
+
+def get_all_active_users_with_settings() -> List[Dict[str, Any]]:
+    """Faol foydalanuvchilar va ularning bildirishnoma sozlamalarini qaytaradi."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT telegram_id, first_name, last_name, username, status, created_at
+            FROM users
+            WHERE status = 'active' OR status IS NULL
+        """)
+        users = cur.fetchall()
+
+    result = []
+    for u in users:
+        tg_id = str(u[0])
+        settings = get_notification_settings(tg_id)
+        result.append({
+            "telegram_id": tg_id,
+            "first_name": u[1] or u[3] or "Do‘st",
+            "last_name": u[2] or "",
+            "username": u[3] or "",
+            "created_at": str(u[5]) if u[5] else "",
+            "settings": settings,
+        })
+    return result
+
+
+def get_user_transactions_on_date(user_id: str, target_date_str: str) -> int:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"SELECT COUNT(*) FROM transactions WHERE user_id = {ph} AND CAST(tx_date AS TEXT) LIKE {ph}",
+            (str(user_id), f"{target_date_str}%"),
+        )
+        return int(cur.fetchone()[0] or 0)
+
+
+def get_user_category_month_expense(user_id: str, category: str, month_prefix: str) -> float:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"""
+            SELECT COALESCE(SUM(expense), 0)
+            FROM transactions
+            WHERE user_id = {ph} AND category = {ph} AND CAST(tx_date AS TEXT) LIKE {ph}
+            """,
+            (str(user_id), str(category), f"{month_prefix}%"),
+        )
+        return float(cur.fetchone()[0] or 0.0)
+
+
+def upsert_scheduled_notification(
+    user_id: str,
+    notification_type: str,
+    scheduled_for: str,
+    payload_json: str,
+    idempotency_key: str,
+) -> None:
+    with get_db() as conn:
+        cur = conn.cursor()
+        if IS_POSTGRES:
+            cur.execute("""
+                INSERT INTO scheduled_notifications (user_id, notification_type, scheduled_for, payload, status, idempotency_key)
+                VALUES (%s, %s, %s, %s, 'pending', %s)
+                ON CONFLICT (idempotency_key) DO NOTHING
+            """, (str(user_id), notification_type, scheduled_for, payload_json, idempotency_key))
+        else:
+            cur.execute("""
+                INSERT OR IGNORE INTO scheduled_notifications (user_id, notification_type, scheduled_for, payload, status, idempotency_key)
+                VALUES (?, ?, ?, ?, 'pending', ?)
+            """, (str(user_id), notification_type, scheduled_for, payload_json, idempotency_key))
+
+
+def get_due_scheduled_notifications(now_tashkent_str: str) -> List[Dict[str, Any]]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            SELECT id, user_id, notification_type, scheduled_for, payload, idempotency_key
+            FROM scheduled_notifications
+            WHERE status = 'pending' AND scheduled_for <= {ph}
+            ORDER BY scheduled_for ASC
+        """, (now_tashkent_str,))
+        rows = cur.fetchall()
+        cols = ["id", "user_id", "notification_type", "scheduled_for", "payload", "idempotency_key"]
+        return [dict(zip(cols, r)) for r in rows]
+
+
+def mark_scheduled_notification(sched_id: int, status: str, sent_at: Optional[str] = None) -> None:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"UPDATE scheduled_notifications SET status = {ph}, sent_at = {ph} WHERE id = {ph}",
+            (status, sent_at, int(sched_id)),
+        )
+
+
+def get_pending_payments_due_on(target_date_str: str) -> List[Dict[str, Any]]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(f"""
+            SELECT id, user_id, name, amount, pay_date, category, repeat_interval, note
+            FROM scheduled_payments
+            WHERE status = 'pending' AND pay_date = {ph}
+        """, (target_date_str,))
+        rows = cur.fetchall()
+        cols = ["id", "user_id", "name", "amount", "pay_date", "category", "repeat_interval", "note"]
+        return [dict(zip(cols, r)) for r in rows]
 
 
 # Avtomatik ishga tushganda jadvallarni tekshirib tayyorlash

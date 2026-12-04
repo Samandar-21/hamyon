@@ -1,12 +1,13 @@
 import os
 from datetime import date
 from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, HTTPException, UploadFile, File, Header, Query, Depends
+from fastapi import FastAPI, HTTPException, UploadFile, File, Header, Query, Depends, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import db
+import notifications_service
 from auth import (
     verify_telegram_init_data,
     create_jwt_token,
@@ -120,6 +121,27 @@ class AdminLoginRequest(BaseModel):
 class UserStatusUpdateRequest(BaseModel):
     status: str  # "active" or "blocked"
 
+class NotificationSettingsUpdateRequest(BaseModel):
+    daily_tip_enabled: Optional[bool] = None
+    daily_tip_time: Optional[str] = None
+    inactivity_reminder_enabled: Optional[bool] = None
+    inactivity_reminder_time: Optional[str] = None
+    daily_report_enabled: Optional[bool] = None
+    daily_report_time: Optional[str] = None
+    weekly_report_enabled: Optional[bool] = None
+    weekly_report_time: Optional[str] = None
+    monthly_report_enabled: Optional[bool] = None
+    monthly_report_time: Optional[str] = None
+    budget_alerts_enabled: Optional[bool] = None
+    goal_alerts_enabled: Optional[bool] = None
+    payment_reminders_enabled: Optional[bool] = None
+    timezone: Optional[str] = None
+
+class AdminTestNotificationRequest(BaseModel):
+    user_id: str
+    notification_type: Optional[str] = "test"
+    custom_message: Optional[str] = None
+
 # ---------------------------------------------------------------------------
 # Xavfsiz Autentifikatsiya Dependency'lari
 # ---------------------------------------------------------------------------
@@ -137,7 +159,7 @@ def get_current_user_id(
     if authorization and authorization.startswith("Bearer "):
         token = authorization.split("Bearer ", 1)[1].strip()
         payload = verify_jwt_token(token)
-        if payload and "sub" in payload:
+        if payload and "sub" in payload and payload.get("role", "user") == "user":
             uid = str(payload["sub"])
             db.update_user_activity(uid)
             return uid
@@ -156,21 +178,23 @@ def get_current_user_id(
             return uid
         raise HTTPException(status_code=401, detail=f"Telegram initData xato: {msg}")
 
-    # 3. Agar query parametr orqali uzatilgan bo'lsa
-    if user_id_query:
-        if db.user_exists(user_id_query):
+    # 3. Faqat rivojlantirish muhitida (ALLOW_DEV_AUTH=true) va production bo'lmaganda ruxsat etiladi
+    is_prod = os.environ.get("ENVIRONMENT", "").lower() == "production"
+    allow_dev = os.environ.get("ALLOW_DEV_AUTH", "").lower() == "true"
+    if allow_dev and not is_prod:
+        if user_id_query and db.user_exists(user_id_query):
             return str(user_id_query)
+        users = db.get_all_users()
+        if users:
+            return str(users[0]["telegram_id"])
+        default_uid = "5377564628"
+        db.register_or_update_user(telegram_id=default_uid, first_name="Foydalanuvchi", username="hamyon_user")
+        return default_uid
 
-    # 4. Lokal rivojlantirish (dev/preview) uchun qulay fallback:
-    # Telegramdan tashqari lokal brauzerda ochilganda avtomatik eng so'nggi faol foydalanuvchini oladi
-    users = db.get_all_users()
-    if users:
-        return str(users[0]["telegram_id"])
-
-    # Yangi default foydalanuvchi yaratish
-    default_uid = "5377564628"
-    db.register_or_update_user(telegram_id=default_uid, first_name="Foydalanuvchi", username="hamyon_user")
-    return default_uid
+    raise HTTPException(
+        status_code=401,
+        detail="Avtorizatsiyadan o‘tilmagan! Iltimos, Telegram Mini App orqali kiring."
+    )
 
 
 def get_current_admin(authorization: Optional[str] = Header(None)) -> dict:
@@ -278,6 +302,7 @@ def api_transactions(
 @app.post("/api/transactions")
 def api_add_transaction(
     tx: TransactionCreate,
+    background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user_id)
 ):
     tx_date = tx.tx_date or date.today().isoformat()
@@ -296,12 +321,21 @@ def api_add_transaction(
     if not tx_id:
         raise HTTPException(status_code=400, detail="Takroriy operatsiya (avval kiritilgan)")
 
+    if expense > 0:
+        background_tasks.add_task(
+            notifications_service.check_and_send_budget_alerts,
+            user_id,
+            tx.category or "Boshqa",
+            tx_date,
+        )
+
     return {"success": True, "id": tx_id}
 
 
 @app.post("/api/quick-entry")
 def api_quick_entry(
     req: QuickEntryRequest,
+    background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user_id)
 ):
     parsed = parse_quick_entry(req.text)
@@ -310,10 +344,11 @@ def api_quick_entry(
 
     income = parsed["amount"] if parsed["type"] == "income" else 0.0
     expense = parsed["amount"] if parsed["type"] == "expense" else 0.0
+    tx_date = date.today().isoformat()
 
     tx_id = db.add_transaction(
         user_id=user_id,
-        tx_date=date.today().isoformat(),
+        tx_date=tx_date,
         description=parsed["description"],
         category=parsed["category"],
         income=income,
@@ -322,6 +357,14 @@ def api_quick_entry(
     )
     if not tx_id:
         raise HTTPException(status_code=400, detail="Takroriy operatsiya")
+
+    if expense > 0:
+        background_tasks.add_task(
+            notifications_service.check_and_send_budget_alerts,
+            user_id,
+            parsed["category"],
+            tx_date,
+        )
 
     return {"success": True, "id": tx_id, "parsed": parsed}
 
@@ -388,10 +431,25 @@ def api_plans_overview(user_id: str = Depends(get_current_user_id)):
 
     df = db.load_data(user_id=user_id)
     budgets_df = db.load_budgets(user_id=user_id)
-    b_status = budget_status(df, budgets_df).to_dict(orient="records")
+    raw_status = budget_status(df, budgets_df).to_dict(orient="records")
+    b_status = []
+    for b in raw_status:
+        lim = float(b.get("limit") or b.get("Limit") or 0)
+        spt = float(b.get("spent") or b.get("Xarajat") or 0)
+        cat = b.get("category") or b.get("Kategoriya") or ""
+        pct = round((spt / lim * 100), 1) if lim > 0 else 0.0
+        b_status.append({
+            "Kategoriya": cat,
+            "Limit": lim,
+            "Xarajat": spt,
+            "Foiz": pct,
+            "category": cat,
+            "limit": lim,
+            "spent": spt,
+        })
 
-    total_budget = sum([float(b.get("Limit", 0)) for b in b_status])
-    total_spent = sum([float(b.get("Xarajat", 0)) for b in b_status])
+    total_budget = sum([b["Limit"] for b in b_status])
+    total_spent = sum([b["Xarajat"] for b in b_status])
     remaining_budget = max(0.0, total_budget - total_spent)
     progress = round((total_spent / total_budget * 100), 1) if total_budget > 0 else 0.0
 
@@ -512,10 +570,24 @@ def api_delete_goal(goal_id: int, user_id: str = Depends(get_current_user_id)):
     return {"success": True}
 
 @app.post("/api/goals/{goal_id}/deposit")
-def api_deposit_goal(goal_id: int, req: GoalTransactRequest, user_id: str = Depends(get_current_user_id)):
+def api_deposit_goal(
+    goal_id: int,
+    req: GoalTransactRequest,
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user_id),
+):
     res = db.transact_savings_goal(user_id=user_id, goal_id=goal_id, amount=req.amount, tx_type="deposit")
     if not res.get("success"):
         raise HTTPException(status_code=400, detail=res.get("error"))
+    if res.get("is_completed"):
+        background_tasks.add_task(
+            notifications_service.send_goal_completed_notification,
+            user_id,
+            goal_id,
+            res.get("name", "Maqsad"),
+            float(res.get("target_amount", 0)),
+            float(res.get("new_amount", 0)),
+        )
     return res
 
 @app.post("/api/goals/{goal_id}/withdraw")
@@ -578,10 +650,20 @@ def api_create_scheduled_payment(req: ScheduledPaymentCreateRequest, user_id: st
     )
 
 @app.post("/api/scheduled-payments/{payment_id}/complete")
-def api_complete_scheduled_payment(payment_id: int, user_id: str = Depends(get_current_user_id)):
+def api_complete_scheduled_payment(
+    payment_id: int,
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user_id),
+):
     res = db.complete_scheduled_payment(user_id=user_id, payment_id=payment_id)
     if not res.get("success"):
         raise HTTPException(status_code=400, detail=res.get("error"))
+    background_tasks.add_task(
+        notifications_service.check_and_send_budget_alerts,
+        user_id,
+        res.get("category", "Kommunal"),
+        date.today().isoformat(),
+    )
     return res
 
 @app.delete("/api/scheduled-payments/{payment_id}")
@@ -590,6 +672,59 @@ def api_delete_scheduled_payment(payment_id: int, user_id: str = Depends(get_cur
     if not ok:
         raise HTTPException(status_code=404, detail="To'lov topilmadi")
     return {"success": True}
+
+
+# ---------------------------------------------------------------------------
+# SMART BILDIRISHNOMALAR (NOTIFICATIONS) API ENDPOINTLARI
+# ---------------------------------------------------------------------------
+@app.get("/api/notifications/settings")
+def api_get_notification_settings(user_id: str = Depends(get_current_user_id)):
+    settings = db.get_notification_settings(user_id)
+    return {"success": True, "settings": settings}
+
+
+@app.patch("/api/notifications/settings")
+def api_update_notification_settings(
+    req: NotificationSettingsUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    updates = req.model_dump(exclude_unset=True) if hasattr(req, "model_dump") else req.dict(exclude_unset=True)
+    try:
+        settings = db.update_notification_settings(user_id, updates)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"success": True, "settings": settings}
+
+
+@app.get("/api/notifications/history")
+def api_get_notification_history(
+    limit: int = Query(50, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+):
+    history = db.get_notification_history(user_id, limit=limit)
+    return {"success": True, "history": history}
+
+
+@app.post("/api/admin/notifications/test")
+def api_admin_send_test_notification(
+    req: AdminTestNotificationRequest,
+    authorization: Optional[str] = Header(None),
+):
+    admin = get_current_admin(authorization)
+    res = notifications_service.send_admin_test_notification(
+        user_id=req.user_id,
+        notification_type=req.notification_type or "test",
+        custom_message=req.custom_message,
+    )
+    db.add_audit_log(
+        admin["id"],
+        admin["sub"],
+        "ADMIN_TEST_NOTIFICATION",
+        details=f"Target user {req.user_id}, type={req.notification_type}, status={res.get('status')}",
+    )
+    if not res.get("sent"):
+        raise HTTPException(status_code=400, detail=res.get("error") or "Test bildirishnoma yuborilmadi")
+    return {"success": True, "result": res}
 
 
 

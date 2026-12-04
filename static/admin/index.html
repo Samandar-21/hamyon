@@ -436,6 +436,27 @@
               </span>
             </div>
           </div>
+
+          <!-- Test Bildirishnoma Yuborish -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+            <h3 class="font-bold text-sm mb-3">🔔 Xavfsiz Test Bildirishnomasi</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input type="text" id="test-notif-uid" placeholder="Telegram User ID (masalan: 5377564628)"
+                class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none" />
+              <select id="test-notif-type"
+                class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none">
+                <option value="test">Test xabari</option>
+                <option value="daily_tip">Kunlik moliyaviy maslahat</option>
+                <option value="daily_report">Kunlik moliyaviy hisobot</option>
+                <option value="weekly_report">Haftalik moliyaviy hisobot</option>
+              </select>
+              <button onclick="sendAdminTestNotif()"
+                class="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-sm transition">
+                Test xabar yuborish
+              </button>
+            </div>
+            <div id="test-notif-status" class="mt-3 text-xs font-medium text-slate-500"></div>
+          </div>
         </section>
 
         <!-- ================= SECTION 5: AUDIT LOGS ================= -->
@@ -860,6 +881,40 @@
           });
         }
       } catch (e) { }
+    }
+
+    async function sendAdminTestNotif() {
+      const uid = document.getElementById('test-notif-uid').value.trim();
+      const ntype = document.getElementById('test-notif-type').value;
+      const statusEl = document.getElementById('test-notif-status');
+      if (!uid) {
+        statusEl.textContent = "Iltimos, Telegram User ID kiriting.";
+        statusEl.className = "mt-3 text-xs font-medium text-red-500";
+        return;
+      }
+      statusEl.textContent = "Yuborilmoqda...";
+      statusEl.className = "mt-3 text-xs font-medium text-slate-500";
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/notifications/test`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${adminToken}`
+          },
+          body: JSON.stringify({ user_id: uid, notification_type: ntype })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          statusEl.textContent = "✅ Test bildirishnoma muvaffaqiyatli yuborildi!";
+          statusEl.className = "mt-3 text-xs font-medium text-emerald-600";
+        } else {
+          statusEl.textContent = "❌ Xatolik: " + (data.detail || "Yuborilmadi");
+          statusEl.className = "mt-3 text-xs font-medium text-red-500";
+        }
+      } catch (e) {
+        statusEl.textContent = "❌ Server bilan aloqa xatosi";
+        statusEl.className = "mt-3 text-xs font-medium text-red-500";
+      }
     }
 
     // Auto-init

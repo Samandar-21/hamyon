@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import logging
@@ -26,6 +27,7 @@ from telegram.ext import (
 )
 
 import db
+import notifications_service
 from wallet_analytics import build_daily_digest, get_dashboard_metrics
 from wallet_utils import parse_amount, parse_quick_entry
 
@@ -150,7 +152,7 @@ def _main_reply_keyboard(user_name: str | None = None, user_id: str | None = Non
         [
             [KeyboardButton("💰 Balans"), KeyboardButton("🧾 Oxirgi amallar")],
             [KeyboardButton("➕ Yangi operatsiya"), KeyboardButton("🎯 Rejalar")],
-            [KeyboardButton("🌙 Kunlik hisobot")],
+            [KeyboardButton("🌙 Kunlik hisobot"), KeyboardButton("🔔 Bildirishnomalar")],
         ],
         resize_keyboard=True,
     )
@@ -167,7 +169,27 @@ def _start_inline_keyboard(user_name: str | None = None, user_id: str | None = N
     ])
 
 
+_scheduler_instance = None
+_fallback_scheduler_task = None
+
+
+async def _run_scheduler_tick_async() -> None:
+    try:
+        stats = await asyncio.to_thread(notifications_service.run_scheduled_notifications_tick)
+        if stats.get("sent", 0) > 0 or stats.get("failed", 0) > 0:
+            logger.info("Smart Notifications tick: %s", stats)
+    except Exception as exc:
+        logger.error("Smart Notifications scheduler xatosi: %s", exc)
+
+
+async def _fallback_scheduler_loop() -> None:
+    while True:
+        await _run_scheduler_tick_async()
+        await asyncio.sleep(60)
+
+
 async def setup_webapp_menu(app: Application) -> None:
+    global _scheduler_instance, _fallback_scheduler_task
     try:
         url = _webapp_url()
         if url:
@@ -179,6 +201,49 @@ async def setup_webapp_menu(app: Application) -> None:
             )
     except Exception as e:
         logger.warning(f"Menu tugmasini o'rnatishda ogohlantirish: {e}")
+
+    # Faqat bitta faol worker scheduler ishga tushadi
+    if os.environ.get("ENABLE_SCHEDULER", "true").lower() == "false":
+        logger.info("Scheduler ENABLE_SCHEDULER=false sabab o'chirildi.")
+        return
+
+    if _scheduler_instance is not None or _fallback_scheduler_task is not None:
+        return
+
+    try:
+        from apscheduler.schedulers.asyncio import AsyncIOScheduler
+        from apscheduler.triggers.interval import IntervalTrigger
+
+        scheduler = AsyncIOScheduler(timezone=notifications_service.TASHKENT_TZ)
+        scheduler.add_job(
+            _run_scheduler_tick_async,
+            trigger=IntervalTrigger(seconds=60),
+            id="hamyon_smart_notifications_tick",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+        scheduler.start()
+        _scheduler_instance = scheduler
+        logger.info("APScheduler (Asia/Tashkent) muvaffaqiyatli ishga tushdi.")
+    except ImportError:
+        _fallback_scheduler_task = asyncio.create_task(_fallback_scheduler_loop())
+        logger.info("APScheduler topilmadi, asyncio fallback scheduler ishga tushdi.")
+    except Exception as exc:
+        logger.error("Schedulerni ishga tushirishda xatolik: %s", exc)
+
+
+async def shutdown_scheduler(app: Application) -> None:
+    global _scheduler_instance, _fallback_scheduler_task
+    if _scheduler_instance is not None:
+        try:
+            _scheduler_instance.shutdown(wait=False)
+        except Exception:
+            pass
+        _scheduler_instance = None
+    if _fallback_scheduler_task is not None:
+        _fallback_scheduler_task.cancel()
+        _fallback_scheduler_task = None
 
 
 # ---------------------------------------------------------------------------
@@ -228,17 +293,21 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 
     # 2. YANGI FOYDALANUVCHI - ISMNI SO'RASH
     context.user_data.clear()
-    default_name = user.first_name or ""
+    default_name = (user.first_name or "").strip()
+    first_name = default_name or (user.username or "do‘stim").strip()
     keyboard = []
     if default_name:
         keyboard.append([InlineKeyboardButton(f"👤 «{default_name}» ismidan foydalanish", callback_data="use_tg_name")])
 
     await update.effective_message.reply_text(
-        "👋 *Assalomu alaykum! HAMYON tizimiga xush kelibsiz.*\n\n"
-        "Shaxsiy moliya va kirim-chiqimlaringizni qulay yuritish uchun ro‘yxatdan o‘tishni boshlaymiz.\n\n"
-        "✍️ *Iltimos, ismingizni yozib yuboring:*",
+        f"👋 Assalomu alaykum, {first_name}!\n\n"
+        "Hamyon oilasiga xush kelibsiz! 💚\n\n"
+        "Endi shaxsiy moliyangizni boshqarish yanada oson.\n\n"
+        "Hamyon sizga xarajatlaringizni nazorat qilish, daromadlaringizni hisoblash va moliyaviy maqsadlaringizga erishishda yordam beradi.\n\n"
+        "✨ Moliyaviy kelajagingiz bugungi qarorlaringizdan boshlanadi.\n\n"
+        "Boshlash uchun ro‘yxatdan o‘ting!\n\n"
+        "✍️ Iltimos, ismingizni yozib yuboring:",
         reply_markup=InlineKeyboardMarkup(keyboard) if keyboard else None,
-        parse_mode="Markdown",
     )
     return REG_NAME
 
@@ -465,6 +534,131 @@ async def plans_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
 
 
+def _format_notifications_view(tg_id: str, user_name: str = ""):
+    s = db.get_notification_settings(tg_id)
+
+    def _badge(val: bool) -> str:
+        return "✅ Yoqilgan" if val else "🔕 O‘chirilgan"
+
+    text = (
+        "🔔 *Aqlli bildirishnomalar sozlamalari*\n"
+        "_(Vaqt mintaqasi: Asia/Tashkent)_\n\n"
+        f"💡 *Kunlik maslahat ({s['daily_tip_time']}):* {_badge(s['daily_tip_enabled'])}\n"
+        f"📝 *Kiritish eslatmasi ({s['inactivity_reminder_time']}):* {_badge(s['inactivity_reminder_enabled'])}\n"
+        f"🌙 *Kunlik hisobot ({s['daily_report_time']}):* {_badge(s['daily_report_enabled'])}\n"
+        f"📅 *Haftalik hisobot (Yakshanba {s['weekly_report_time']}):* {_badge(s['weekly_report_enabled'])}\n"
+        f"📆 *Oylik hisobot (1-kun {s['monthly_report_time']}):* {_badge(s['monthly_report_enabled'])}\n"
+        f"⚠️ *Byudjet ogohlantirishi (80/90/100%):* {_badge(s['budget_alerts_enabled'])}\n"
+        f"🎉 *Maqsad tabrigi (100%):* {_badge(s['goal_alerts_enabled'])}\n"
+        f"🗓 *To‘lov eslatmasi (1 kun oldin):* {_badge(s['payment_reminders_enabled'])}\n\n"
+        "_Sozlamalar Mini App bilan real vaqtda sinxronlashadi._"
+    )
+    url = _webapp_url(user_id=tg_id, user_name=user_name)
+    kb = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(f"{'✅' if s['daily_tip_enabled'] else '❌'} Maslahat", callback_data="notif:toggle:daily_tip_enabled"),
+            InlineKeyboardButton(f"{'✅' if s['inactivity_reminder_enabled'] else '❌'} Eslatma", callback_data="notif:toggle:inactivity_reminder_enabled"),
+        ],
+        [
+            InlineKeyboardButton(f"{'✅' if s['daily_report_enabled'] else '❌'} Kunlik hisobot", callback_data="notif:toggle:daily_report_enabled"),
+            InlineKeyboardButton(f"{'✅' if s['weekly_report_enabled'] else '❌'} Haftalik", callback_data="notif:toggle:weekly_report_enabled"),
+        ],
+        [
+            InlineKeyboardButton(f"{'✅' if s['monthly_report_enabled'] else '❌'} Oylik hisobot", callback_data="notif:toggle:monthly_report_enabled"),
+            InlineKeyboardButton(f"{'✅' if s['budget_alerts_enabled'] else '❌'} Byudjet limiti", callback_data="notif:toggle:budget_alerts_enabled"),
+        ],
+        [
+            InlineKeyboardButton(f"{'✅' if s['goal_alerts_enabled'] else '❌'} Maqsadlar", callback_data="notif:toggle:goal_alerts_enabled"),
+            InlineKeyboardButton(f"{'✅' if s['payment_reminders_enabled'] else '❌'} To‘lovlar", callback_data="notif:toggle:payment_reminders_enabled"),
+        ],
+        [
+            InlineKeyboardButton("⏰ Vaqtlarni o‘zgartirish", callback_data="notif:times"),
+            InlineKeyboardButton("📱 Mini App sozlamalari", web_app=WebAppInfo(url=url)),
+        ],
+    ])
+    return text, kb
+
+
+async def notifications_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user:
+        return
+    tg_id = str(user.id)
+    if not db.user_exists(tg_id):
+        await update.effective_message.reply_text("Iltimos, avval /start buyrug‘i orqali ro‘yxatdan o‘ting.")
+        return
+
+    text, kb = _format_notifications_view(tg_id, user.first_name or "")
+    await update.effective_message.reply_text(text, reply_markup=kb, parse_mode="Markdown")
+
+
+async def notifications_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    user = update.effective_user
+    if not user or not query:
+        return
+
+    tg_id = str(user.id)
+    data = query.data or ""
+    await query.answer()
+
+    if data.startswith("notif:toggle:"):
+        field = data.split(":", 2)[2]
+        current = db.get_notification_settings(tg_id)
+        if field in current:
+            db.update_notification_settings(tg_id, {field: not bool(current[field])})
+        text, kb = _format_notifications_view(tg_id, user.first_name or "")
+        await query.edit_message_text(text, reply_markup=kb, parse_mode="Markdown")
+        return
+
+    if data == "notif:times":
+        s = db.get_notification_settings(tg_id)
+        kb = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("Maslahat 08:00", callback_data="notif:settime:daily_tip_time:08:00"),
+                InlineKeyboardButton("09:00", callback_data="notif:settime:daily_tip_time:09:00"),
+                InlineKeyboardButton("10:00", callback_data="notif:settime:daily_tip_time:10:00"),
+            ],
+            [
+                InlineKeyboardButton("Eslatma 18:00", callback_data="notif:settime:inactivity_reminder_time:18:00"),
+                InlineKeyboardButton("19:00", callback_data="notif:settime:inactivity_reminder_time:19:00"),
+                InlineKeyboardButton("20:00", callback_data="notif:settime:inactivity_reminder_time:20:00"),
+            ],
+            [
+                InlineKeyboardButton("Hisobot 20:00", callback_data="notif:settime:daily_report_time:20:00"),
+                InlineKeyboardButton("21:00", callback_data="notif:settime:daily_report_time:21:00"),
+                InlineKeyboardButton("22:00", callback_data="notif:settime:daily_report_time:22:00"),
+            ],
+            [InlineKeyboardButton("⬅️ Orqaga", callback_data="notif:back")],
+        ])
+        await query.edit_message_text(
+            "⏰ *Bildirishnoma vaqtlarini tanlang (Asia/Tashkent):*\n\n"
+            f"• Kunlik maslahat: `{s['daily_tip_time']}`\n"
+            f"• Kiritish eslatmasi: `{s['inactivity_reminder_time']}`\n"
+            f"• Kunlik hisobot: `{s['daily_report_time']}`\n\n"
+            "_Istalgan aniq daqiqani Mini App'dagi Profil → Bildirishnomalar bo‘limidan ham belgilashingiz mumkin._",
+            reply_markup=kb,
+            parse_mode="Markdown",
+        )
+        return
+
+    if data.startswith("notif:settime:"):
+        parts = data.split(":", 3)
+        if len(parts) == 4:
+            _, _, field, hhmm = parts
+            try:
+                db.update_notification_settings(tg_id, {field: hhmm})
+            except ValueError:
+                pass
+        text, kb = _format_notifications_view(tg_id, user.first_name or "")
+        await query.edit_message_text(text, reply_markup=kb, parse_mode="Markdown")
+        return
+
+    if data == "notif:back":
+        text, kb = _format_notifications_view(tg_id, user.first_name or "")
+        await query.edit_message_text(text, reply_markup=kb, parse_mode="Markdown")
+
+
 async def quick_entry_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Matnli tezkor operatsiyalarni (Click/Payme SMS, 45000 tushlik) foydalanuvchiga bog'lab saqlash."""
     user = update.effective_user
@@ -548,6 +742,16 @@ async def quick_entry_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode="Markdown",
     )
+
+    if expense > 0:
+        asyncio.create_task(
+            asyncio.to_thread(
+                notifications_service.check_and_send_budget_alerts,
+                tg_id,
+                category,
+                date.today().isoformat(),
+            )
+        )
 
 
 async def undo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -730,6 +934,15 @@ async def _finalize_transaction(update: Update, context: ContextTypes.DEFAULT_TY
             f"✅ Operatsiya saqlandi!\n{category} · {amount:,.0f} so‘m",
             reply_markup=_main_reply_keyboard(user.first_name, user_id=str(user.id)),
         )
+        if expense > 0:
+            asyncio.create_task(
+                asyncio.to_thread(
+                    notifications_service.check_and_send_budget_alerts,
+                    str(user.id),
+                    category,
+                    date.today().isoformat(),
+                )
+            )
     else:
         await update.effective_message.reply_text("⚠️ Bu operatsiya avval kiritilgan bo‘lishi mumkin.")
 
@@ -774,7 +987,13 @@ def main():
         logger.error("TELEGRAM_BOT_TOKEN topilmadi!")
         return
 
-    app = Application.builder().token(token).post_init(setup_webapp_menu).build()
+    app = (
+        Application.builder()
+        .token(token)
+        .post_init(setup_webapp_menu)
+        .post_shutdown(shutdown_scheduler)
+        .build()
+    )
 
     # 1. Ro'yxatdan o'tish ConversationHandler
     reg_handler = ConversationHandler(
@@ -829,6 +1048,10 @@ def main():
     app.add_handler(CommandHandler("plans", plans_command))
     app.add_handler(MessageHandler(filters.Regex("^🎯 Rejalar$"), plans_command))
     app.add_handler(CallbackQueryHandler(plans_command, pattern="^btn:plans$"))
+
+    app.add_handler(CommandHandler("notifications", notifications_command))
+    app.add_handler(MessageHandler(filters.Regex("^🔔 Bildirishnomalar$"), notifications_command))
+    app.add_handler(CallbackQueryHandler(notifications_callback, pattern="^notif:"))
 
     app.add_handler(CallbackQueryHandler(undo_callback, pattern="^undo:"))
     app.add_handler(CallbackQueryHandler(edit_category_callback, pattern="^editcat:"))

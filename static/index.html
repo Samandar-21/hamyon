@@ -1131,6 +1131,10 @@
       </div>
 
       <div class="section-card">
+        <div class="profile-item" onclick="openModal('notifications')">
+          <div class="profile-item-left">🔔 Bildirishnomalar sozlamalari</div>
+          <span class="chevron">›</span>
+        </div>
         <div class="profile-item" onclick="openModal('budget')">
           <div class="profile-item-left">🎯 Byudjet sozlamalari</div>
           <span class="chevron">›</span>
@@ -1496,6 +1500,109 @@
       </div>
     </div>
 
+    <!-- MODAL: BILDIRISHNOMALAR SOZLAMALARI VA TARIXI -->
+    <div id="modal-notifications" class="modal-overlay">
+      <div class="modal-sheet" style="max-height: 88vh; overflow-y: auto;">
+        <div class="modal-header">
+          <div class="modal-title">🔔 Bildirishnomalar</div>
+          <button class="close-btn" onclick="closeModal('notifications')">✕</button>
+        </div>
+        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+          Telegram bot orqali yuboriladigan avtomatik xabarlar (Asia/Tashkent vaqti). Sozlamalar bot bilan real vaqtda sinxronlashadi.
+        </p>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">💡 Kunlik moliyaviy maslahat</div>
+              <div style="font-size: 11px; color: #64748B;">Har kuni shaxsiy tavsiya</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="time" id="notif-daily-tip-time" value="09:00" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 4px 6px; font-size: 12px;" />
+              <input type="checkbox" id="notif-daily-tip-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">📝 Kiritish eslatmasi</div>
+              <div style="font-size: 11px; color: #64748B;">Kun davomida amal kiritilmasa</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="time" id="notif-inactivity-time" value="19:00" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 4px 6px; font-size: 12px;" />
+              <input type="checkbox" id="notif-inactivity-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">🌙 Kunlik hisobot</div>
+              <div style="font-size: 11px; color: #64748B;">Har kuni kechki xulosa</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="time" id="notif-daily-report-time" value="21:00" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 4px 6px; font-size: 12px;" />
+              <input type="checkbox" id="notif-daily-report-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">📅 Haftalik hisobot</div>
+              <div style="font-size: 11px; color: #64748B;">Har yakshanba kuni</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="time" id="notif-weekly-report-time" value="21:00" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 4px 6px; font-size: 12px;" />
+              <input type="checkbox" id="notif-weekly-report-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">📆 Oylik hisobot</div>
+              <div style="font-size: 11px; color: #64748B;">Har oyning 1-kuni</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="time" id="notif-monthly-report-time" value="09:00" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 4px 6px; font-size: 12px;" />
+              <input type="checkbox" id="notif-monthly-report-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">⚠️ Byudjet limiti ogohlantirishi</div>
+              <div style="font-size: 11px; color: #64748B;">80%, 90% va 100% ga yetganda</div>
+            </div>
+            <input type="checkbox" id="notif-budget-alerts-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">🎉 Moliyaviy maqsad tabrigi</div>
+              <div style="font-size: 11px; color: #64748B;">Maqsad 100% bajarilganda</div>
+            </div>
+            <input type="checkbox" id="notif-goal-alerts-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; padding: 10px 12px; border-radius: 12px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 700;">🗓 To‘lov eslatmasi</div>
+              <div style="font-size: 11px; color: #64748B;">Rejalashtirilgan to‘lovdan 1 kun oldin</div>
+            </div>
+            <input type="checkbox" id="notif-payment-reminders-enabled" style="width: 18px; height: 18px; accent-color: #059669;" />
+          </div>
+        </div>
+
+        <button class="auth-btn-primary" onclick="saveNotificationSettings()" style="margin-bottom: 16px;">Sozlamalarni saqlash</button>
+
+        <div style="border-top: 1px solid #E2E8F0; padding-top: 12px;">
+          <div style="font-size: 13px; font-weight: 800; margin-bottom: 8px;">📜 Oxirgi yuborilgan bildirishnomalar</div>
+          <div id="notifications-history-list" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+            <div style="color: #94A3B8; text-align: center; padding: 10px;">Yuklanmoqda...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- BOTTOM NAVIGATION -->
     <div class="bottom-nav">
       <button class="nav-item active" onclick="switchTab('home', this)">
@@ -1736,6 +1843,7 @@
       if (modal) modal.classList.add('active');
       if (id === 'budget') renderBudgets();
       if (id === 'categories') renderCategoriesList();
+      if (id === 'notifications') loadNotificationSettingsModal();
     }
     function closeModal(id) {
       const modal = document.getElementById('modal-' + id);
@@ -3082,6 +3190,96 @@
       }
       if (confirm(msg)) {
         await runDelete();
+      }
+    }
+
+    // Smart Notifications Sozlamalari va Tarixi
+    async function loadNotificationSettingsModal() {
+      try {
+        const [setRes, histRes] = await Promise.all([
+          apiFetch('/api/notifications/settings'),
+          apiFetch('/api/notifications/history?limit=15')
+        ]);
+
+        if (setRes.ok) {
+          const data = await setRes.json();
+          const s = data.settings || {};
+          document.getElementById('notif-daily-tip-enabled').checked = !!s.daily_tip_enabled;
+          document.getElementById('notif-daily-tip-time').value = s.daily_tip_time || '09:00';
+          document.getElementById('notif-inactivity-enabled').checked = !!s.inactivity_reminder_enabled;
+          document.getElementById('notif-inactivity-time').value = s.inactivity_reminder_time || '19:00';
+          document.getElementById('notif-daily-report-enabled').checked = !!s.daily_report_enabled;
+          document.getElementById('notif-daily-report-time').value = s.daily_report_time || '21:00';
+          document.getElementById('notif-weekly-report-enabled').checked = !!s.weekly_report_enabled;
+          document.getElementById('notif-weekly-report-time').value = s.weekly_report_time || '21:00';
+          document.getElementById('notif-monthly-report-enabled').checked = !!s.monthly_report_enabled;
+          document.getElementById('notif-monthly-report-time').value = s.monthly_report_time || '09:00';
+          document.getElementById('notif-budget-alerts-enabled').checked = !!s.budget_alerts_enabled;
+          document.getElementById('notif-goal-alerts-enabled').checked = !!s.goal_alerts_enabled;
+          document.getElementById('notif-payment-reminders-enabled').checked = !!s.payment_reminders_enabled;
+        }
+
+        const histBox = document.getElementById('notifications-history-list');
+        if (histRes.ok && histBox) {
+          const hData = await histRes.json();
+          const items = hData.history || [];
+          if (items.length === 0) {
+            histBox.innerHTML = '<div style="color: #94A3B8; text-align: center; padding: 10px;">Hozircha bildirishnomalar tarixi bo‘sh</div>';
+          } else {
+            histBox.innerHTML = items.map(item => {
+              const statusBadge = item.status === 'sent'
+                ? '<span style="color: #059669; font-weight: 700;">✅ Yuborildi</span>'
+                : `<span style="color: #DC2626; font-weight: 700;">⚠️ ${item.status}</span>`;
+              const dt = (item.sent_at || item.created_at || '').slice(0, 16).replace('T', ' ');
+              return `
+                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 10px;">
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                    <span style="font-weight: 700; color: #0F172A;">${item.title || item.notification_type}</span>
+                    ${statusBadge}
+                  </div>
+                  <div style="font-size: 11px; color: #64748B;">${dt}</div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+      } catch (e) {
+        console.error('Notification settings load error:', e);
+      }
+    }
+
+    async function saveNotificationSettings() {
+      const payload = {
+        daily_tip_enabled: document.getElementById('notif-daily-tip-enabled').checked,
+        daily_tip_time: document.getElementById('notif-daily-tip-time').value || '09:00',
+        inactivity_reminder_enabled: document.getElementById('notif-inactivity-enabled').checked,
+        inactivity_reminder_time: document.getElementById('notif-inactivity-time').value || '19:00',
+        daily_report_enabled: document.getElementById('notif-daily-report-enabled').checked,
+        daily_report_time: document.getElementById('notif-daily-report-time').value || '21:00',
+        weekly_report_enabled: document.getElementById('notif-weekly-report-enabled').checked,
+        weekly_report_time: document.getElementById('notif-weekly-report-time').value || '21:00',
+        monthly_report_enabled: document.getElementById('notif-monthly-report-enabled').checked,
+        monthly_report_time: document.getElementById('notif-monthly-report-time').value || '09:00',
+        budget_alerts_enabled: document.getElementById('notif-budget-alerts-enabled').checked,
+        goal_alerts_enabled: document.getElementById('notif-goal-alerts-enabled').checked,
+        payment_reminders_enabled: document.getElementById('notif-payment-reminders-enabled').checked
+      };
+
+      try {
+        const res = await apiFetch('/api/notifications/settings', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          showNotice('Bildirishnoma sozlamalari saqlandi! 🔔');
+          closeModal('notifications');
+        } else {
+          const err = await res.json().catch(() => ({}));
+          showNotice(err.detail || 'Saqlashda xatolik yuz berdi');
+        }
+      } catch (e) {
+        showNotice('Server bilan ulanishda xatolik');
       }
     }
 
