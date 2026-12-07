@@ -146,6 +146,16 @@
             <i data-lucide="receipt" class="w-4 h-4"></i>
             <span>Tranzaksiyalar</span>
           </button>
+          <button onclick="switchTab('plans')" id="nav-plans"
+            class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+            <i data-lucide="target" class="w-4 h-4"></i>
+            <span>Rejalar</span>
+          </button>
+          <button onclick="switchTab('notifications')" id="nav-notifications"
+            class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span>Bildirishnomalar</span>
+          </button>
           <button onclick="switchTab('bot-monitoring')" id="nav-bot-monitoring"
             class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
             <i data-lucide="bot" class="w-4 h-4"></i>
@@ -275,6 +285,30 @@
               <div class="text-[11px] text-emerald-600 font-semibold" id="stat-total-income">
                 Kirim: +0 so‘m
               </div>
+            </div>
+          </div>
+
+          <!-- Rejalar & Smart Bildirishnomalar KPI Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 mb-2">🎯 Moliyaviy Maqsadlar</div>
+              <div id="stat-goals-count" class="text-xl font-black mb-1">0 ta</div>
+              <div id="stat-goals-saved" class="text-[11px] text-emerald-600 font-semibold">Yig‘ilgan: 0 so‘m</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 mb-2">🤝 Faol Qarzlar</div>
+              <div id="stat-debts-count" class="text-xl font-black mb-1">0 ta</div>
+              <div id="stat-debts-total" class="text-[11px] text-amber-600 font-semibold">Jami: 0 so‘m</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 mb-2">🗓️ Rejalashtirilgan To‘lovlar</div>
+              <div id="stat-payments-count" class="text-xl font-black mb-1">0 ta</div>
+              <div id="stat-payments-total" class="text-[11px] text-blue-600 font-semibold">Kutilmoqda: 0 so‘m</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 mb-2">🔔 Smart Bildirishnomalar</div>
+              <div id="stat-notifs-sent" class="text-xl font-black mb-1">0 ta</div>
+              <div id="stat-notifs-tips" class="text-[11px] text-purple-600 font-semibold">Faol maslahatlar: 0 ta</div>
             </div>
           </div>
 
@@ -421,15 +455,15 @@
             </div>
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
               <div class="text-xs text-slate-400 mb-1">Ma'lumotlar Bazasi</div>
-              <div class="text-lg font-bold text-slate-900 dark:text-white mb-2">SQLite (hamyon.db)</div>
+              <div class="text-lg font-bold text-slate-900 dark:text-white mb-2" id="health-db-type">SQLite / PostgreSQL</div>
               <span
                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-600">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Ulanish barqaror
               </span>
             </div>
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-              <div class="text-xs text-slate-400 mb-1">Mini App (Vercel)</div>
-              <div class="text-lg font-bold text-slate-900 dark:text-white mb-2">hamyon-tan.vercel.app</div>
+              <div class="text-xs text-slate-400 mb-1">Mini App URL</div>
+              <div class="text-sm font-bold text-slate-900 dark:text-white mb-2 truncate" id="health-miniapp-url">hamyon-acc2.onrender.com</div>
               <span
                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-600">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> 100% Sinxron
@@ -456,6 +490,186 @@
               </button>
             </div>
             <div id="test-notif-status" class="mt-3 text-xs font-medium text-slate-500"></div>
+          </div>
+        </section>
+
+        <!-- ================= SECTION 4B: PLANS (REJALAR) ================= -->
+        <section id="section-plans" class="space-y-6 hidden">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Jami Maqsadlar</div>
+              <div id="plans-adm-goals-cnt" class="text-2xl font-black">0</div>
+              <div id="plans-adm-goals-sum" class="text-xs text-emerald-600 font-semibold mt-1">0 / 0 so‘m</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Faol Qarzlar</div>
+              <div id="plans-adm-debts-cnt" class="text-2xl font-black">0</div>
+              <div id="plans-adm-debts-sum" class="text-xs text-amber-600 font-semibold mt-1">0 so‘m</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Kutilayotgan To‘lovlar</div>
+              <div id="plans-adm-pay-cnt" class="text-2xl font-black">0</div>
+              <div id="plans-adm-pay-sum" class="text-xs text-blue-600 font-semibold mt-1">0 so‘m</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Kategoriya Byudjetlari</div>
+              <div id="plans-adm-budgets-cnt" class="text-2xl font-black">0</div>
+              <div class="text-xs text-slate-400 mt-1">O‘rnatilgan limitlar</div>
+            </div>
+          </div>
+
+          <!-- Goals Table -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">🎯 Moliyaviy maqsadlar</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-400 font-semibold text-xs border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th class="py-3 px-6">Foydalanuvchi</th>
+                    <th class="py-3 px-6">Maqsad</th>
+                    <th class="py-3 px-6">Kategoriya</th>
+                    <th class="py-3 px-6">Jamg‘arma / Maqsad</th>
+                    <th class="py-3 px-6">Muddat</th>
+                  </tr>
+                </thead>
+                <tbody id="adm-plans-goals-body" class="divide-y divide-slate-100 dark:divide-slate-800/80"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Debts & Payments Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+              <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">🤝 Qarzlar nazorati</div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th class="py-3 px-4">Foydalanuvchi</th>
+                      <th class="py-3 px-4">Shaxs</th>
+                      <th class="py-3 px-4">Turi</th>
+                      <th class="py-3 px-4">Summa</th>
+                      <th class="py-3 px-4">Holat</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adm-plans-debts-body" class="divide-y divide-slate-100 dark:divide-slate-800/80"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+              <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">🗓️ Rejalashtirilgan to‘lovlar</div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th class="py-3 px-4">Foydalanuvchi</th>
+                      <th class="py-3 px-4">To‘lov</th>
+                      <th class="py-3 px-4">Sana</th>
+                      <th class="py-3 px-4">Summa</th>
+                      <th class="py-3 px-4">Holat</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adm-plans-payments-body" class="divide-y divide-slate-100 dark:divide-slate-800/80"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= SECTION 4C: SMART NOTIFICATIONS ================= -->
+        <section id="section-notifications" class="space-y-6 hidden">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Yuborilgan xabarlar</div>
+              <div id="notif-adm-sent" class="text-2xl font-black text-emerald-600">0</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Bloklangan (403)</div>
+              <div id="notif-adm-blocked" class="text-2xl font-black text-amber-500">0</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+              <div class="text-xs text-slate-400 mb-1">Xatoliklar</div>
+              <div id="notif-adm-failed" class="text-2xl font-black text-red-500">0</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-slate-400 mb-1">Faol maslahatlar</div>
+                <div id="notif-adm-tips" class="text-2xl font-black text-brand-600">0</div>
+              </div>
+              <button onclick="runAdminNotifTick()"
+                class="px-3 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-xs transition">
+                ⚡ Tick yurgizish
+              </button>
+            </div>
+          </div>
+
+          <!-- Send Test Notification + Add Tip -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
+              <h3 class="font-bold text-sm">🔔 Xavfsiz Test Bildirishnomasi</h3>
+              <input type="text" id="notif-tab-uid" placeholder="Telegram User ID (masalan: 5377564628)"
+                class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none" />
+              <select id="notif-tab-type"
+                class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none">
+                <option value="test">Maxsus test xabari</option>
+                <option value="daily_tip">Kunlik moliyaviy maslahat</option>
+                <option value="daily_report">Kunlik moliyaviy hisobot</option>
+                <option value="weekly_report">Haftalik moliyaviy hisobot</option>
+              </select>
+              <input type="text" id="notif-tab-custom" placeholder="Ixtiyoriy xabar matni..."
+                class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none" />
+              <button onclick="sendAdminTestNotifFromTab()"
+                class="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-sm transition">
+                Test bildirishnoma yuborish
+              </button>
+              <div id="notif-tab-status" class="text-xs font-medium text-slate-500"></div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
+              <h3 class="font-bold text-sm">💡 Yangi Moliyaviy Maslahat Qo‘shish</h3>
+              <select id="tip-new-category"
+                class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none">
+                <option value="Jamg‘arma">Jamg‘arma</option>
+                <option value="Xarajatlarni boshqarish">Xarajatlarni boshqarish</option>
+                <option value="Byudjet">Byudjet</option>
+                <option value="Moliyaviy intizom">Moliyaviy intizom</option>
+                <option value="Maqsadlar">Maqsadlar</option>
+              </select>
+              <input type="text" id="tip-new-title" placeholder="Maslahat sarlavhasi..."
+                class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none" />
+              <textarea id="tip-new-content" rows="2" placeholder="O‘zbek tilidagi foydali moliyaviy maslahat..."
+                class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none"></textarea>
+              <button onclick="addFinancialTip()"
+                class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition">
+                Maslahatni qo‘shish
+              </button>
+            </div>
+          </div>
+
+          <!-- Notification Logs Table -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">📜 Yuborilgan bildirishnomalar jurnali</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th class="py-3 px-4">Foydalanuvchi</th>
+                    <th class="py-3 px-4">Turi</th>
+                    <th class="py-3 px-4">Sarlavha</th>
+                    <th class="py-3 px-4">Holat</th>
+                    <th class="py-3 px-4">Vaqt</th>
+                  </tr>
+                </thead>
+                <tbody id="adm-notif-logs-body" class="divide-y divide-slate-100 dark:divide-slate-800/80"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Financial Tips Table -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+            <h3 class="font-bold text-sm mb-3">📚 Moliyaviy maslahatlar bazasi</h3>
+            <div id="adm-tips-list" class="space-y-2.5"></div>
           </div>
         </section>
 
@@ -562,10 +776,11 @@
 
     function switchTab(tab) {
       currentTab = tab;
-      const sections = ['dashboard', 'users', 'transactions', 'bot-monitoring', 'audit-logs'];
+      const sections = ['dashboard', 'users', 'transactions', 'plans', 'notifications', 'bot-monitoring', 'audit-logs'];
       sections.forEach(s => {
         const el = document.getElementById(`section-${s}`);
         const nav = document.getElementById(`nav-${s}`);
+        if (!el || !nav) return;
         if (s === tab) {
           el.classList.remove('hidden');
           nav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 transition";
@@ -574,7 +789,16 @@
           nav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition";
         }
       });
-      document.getElementById('page-title').innerText = tab.charAt(0).toUpperCase() + tab.slice(1).replace('-', ' ');
+      const titles = {
+        'dashboard': 'Dashboard',
+        'users': 'Foydalanuvchilar',
+        'transactions': 'Tranzaksiyalar',
+        'plans': 'Rejalar va Maqsadlar',
+        'notifications': 'Smart Bildirishnomalar',
+        'bot-monitoring': 'Bot monitoringi',
+        'audit-logs': 'Audit jurnali'
+      };
+      document.getElementById('page-title').innerText = titles[tab] || tab;
       refreshCurrentTab();
     }
 
@@ -582,6 +806,8 @@
       if (currentTab === 'dashboard') loadDashboardData();
       if (currentTab === 'users') loadUsersData();
       if (currentTab === 'transactions') loadTransactionsData();
+      if (currentTab === 'plans') loadAdminPlansData();
+      if (currentTab === 'notifications') loadAdminNotificationsData();
       if (currentTab === 'bot-monitoring') loadBotHealthData();
       if (currentTab === 'audit-logs') loadAuditLogs();
     }
@@ -607,6 +833,17 @@
           document.getElementById('stat-today-txs').innerText = `${s.today_txs} ta`;
           document.getElementById('stat-total-expense').innerText = fmt(s.total_expense);
           document.getElementById('stat-total-income').innerText = `Kirim: +${fmt(s.total_income)}`;
+
+          const ps = d.plans_summary || {};
+          const ns = d.notifications_summary || {};
+          document.getElementById('stat-goals-count').innerText = `${ps.goals_count || 0} ta`;
+          document.getElementById('stat-goals-saved').innerText = `Yig‘ilgan: ${fmt(ps.goals_saved_total || 0)}`;
+          document.getElementById('stat-debts-count').innerText = `${ps.active_debts_count || 0} ta`;
+          document.getElementById('stat-debts-total').innerText = `Jami: ${fmt(ps.active_debts_total || 0)}`;
+          document.getElementById('stat-payments-count').innerText = `${ps.pending_payments_count || 0} ta`;
+          document.getElementById('stat-payments-total').innerText = `Kutilmoqda: ${fmt(ps.pending_payments_total || 0)}`;
+          document.getElementById('stat-notifs-sent').innerText = `${ns.sent || 0} ta`;
+          document.getElementById('stat-notifs-tips').innerText = `Faol maslahatlar: ${ns.active_tips || 0} ta`;
 
           renderDashboardCharts(d.monthly_summary || [], d.sources || {});
         }
@@ -780,7 +1017,9 @@
     // Transactions
     async function loadTransactionsData() {
       try {
-        const res = await fetch(`${API_BASE}/api/transactions?limit=200`);
+        const res = await fetch(`${API_BASE}/api/admin/transactions?limit=200`, {
+          headers: { "Authorization": `Bearer ${adminToken}` }
+        });
         if (res.ok) {
           rawTransactions = await res.json();
           filterTransactions();
@@ -849,8 +1088,190 @@
         if (res.ok) {
           const d = await res.json();
           document.getElementById('health-bot-user').innerText = d.bot_username;
+          const dbEl = document.getElementById('health-db-type');
+          if (dbEl) dbEl.innerText = d.database_type || 'SQLite';
+          const urlEl = document.getElementById('health-miniapp-url');
+          if (urlEl) urlEl.innerText = d.mini_app_url || '';
         }
       } catch (e) { }
+    }
+
+    // Rejalar (Plans) Admin Data
+    async function loadAdminPlansData() {
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/plans-stats`, {
+          headers: { "Authorization": `Bearer ${adminToken}` }
+        });
+        if (!res.ok) return;
+        const d = await res.json();
+        const s = d.summary || {};
+
+        document.getElementById('plans-adm-goals-cnt').innerText = s.goals_count || 0;
+        document.getElementById('plans-adm-goals-sum').innerText = `${fmt(s.goals_saved_total)} / ${fmt(s.goals_target_total)}`;
+        document.getElementById('plans-adm-debts-cnt').innerText = s.active_debts_count || 0;
+        document.getElementById('plans-adm-debts-sum').innerText = fmt(s.active_debts_total);
+        document.getElementById('plans-adm-pay-cnt').innerText = s.pending_payments_count || 0;
+        document.getElementById('plans-adm-pay-sum').innerText = fmt(s.pending_payments_total);
+        document.getElementById('plans-adm-budgets-cnt').innerText = s.budgets_count || 0;
+
+        const gBody = document.getElementById('adm-plans-goals-body');
+        gBody.innerHTML = (d.goals || []).length ? d.goals.map(g => {
+          const pct = g.target_amount > 0 ? Math.min(100, Math.round((g.initial_amount / g.target_amount) * 100)) : 0;
+          return `
+            <tr>
+              <td class="py-3 px-6 font-medium">${g.user_name} <span class="text-xs text-slate-400">(${g.user_id})</span></td>
+              <td class="py-3 px-6 font-bold">${g.name}</td>
+              <td class="py-3 px-6 text-slate-500">${g.category}</td>
+              <td class="py-3 px-6">${fmt(g.initial_amount)} / ${fmt(g.target_amount)} <span class="text-emerald-600 font-bold">(${pct}%)</span></td>
+              <td class="py-3 px-6 text-xs text-slate-500">${g.end_date}</td>
+            </tr>
+          `;
+        }).join('') : `<tr><td colspan="5" class="p-6 text-center text-slate-400">Hozircha maqsadlar yo‘q</td></tr>`;
+
+        const dBody = document.getElementById('adm-plans-debts-body');
+        dBody.innerHTML = (d.debts || []).length ? d.debts.map(x => `
+          <tr>
+            <td class="py-3 px-4">${x.user_name}</td>
+            <td class="py-3 px-4 font-semibold">${x.person_name}</td>
+            <td class="py-3 px-4">${x.debt_type === 'taken' ? 'Olgan' : 'Bergan'}</td>
+            <td class="py-3 px-4 font-bold">${fmt(x.amount)}</td>
+            <td class="py-3 px-4">${x.status === 'paid' ? '✅ To‘langan' : '⏳ Faol'}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="5" class="p-6 text-center text-slate-400">Qarzlar yo‘q</td></tr>`;
+
+        const pBody = document.getElementById('adm-plans-payments-body');
+        pBody.innerHTML = (d.payments || []).length ? d.payments.map(p => `
+          <tr>
+            <td class="py-3 px-4">${p.user_name}</td>
+            <td class="py-3 px-4 font-semibold">${p.name}</td>
+            <td class="py-3 px-4">${p.pay_date}</td>
+            <td class="py-3 px-4 font-bold">${fmt(p.amount)}</td>
+            <td class="py-3 px-4">${p.status === 'paid' ? '✅ To‘langan' : '⏳ Kutilmoqda'}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="5" class="p-6 text-center text-slate-400">Rejalashtirilgan to‘lovlar yo‘q</td></tr>`;
+      } catch (e) { console.error(e); }
+    }
+
+    // Smart Notifications Admin Data
+    async function loadAdminNotificationsData() {
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/notifications/overview`, {
+          headers: { "Authorization": `Bearer ${adminToken}` }
+        });
+        if (!res.ok) return;
+        const d = await res.json();
+        const s = d.stats || {};
+
+        document.getElementById('notif-adm-sent').innerText = s.sent || 0;
+        document.getElementById('notif-adm-blocked').innerText = s.blocked || 0;
+        document.getElementById('notif-adm-failed').innerText = s.failed || 0;
+        document.getElementById('notif-adm-tips').innerText = s.active_tips || 0;
+
+        const lBody = document.getElementById('adm-notif-logs-body');
+        lBody.innerHTML = (d.logs || []).length ? d.logs.map(l => {
+          const badge = l.status === 'sent'
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">Yuborildi</span>'
+            : l.status === 'blocked'
+              ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">Bloklangan</span>'
+              : `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold" title="${l.error_message}">${l.status}</span>`;
+          return `
+            <tr>
+              <td class="py-3 px-4 font-medium">${l.user_name} <span class="text-slate-400">(${l.user_id})</span></td>
+              <td class="py-3 px-4 font-mono">${l.notification_type}</td>
+              <td class="py-3 px-4">${l.title || '—'}</td>
+              <td class="py-3 px-4">${badge}</td>
+              <td class="py-3 px-4 text-slate-400">${(l.sent_at || l.created_at || '').slice(0, 16).replace('T', ' ')}</td>
+            </tr>
+          `;
+        }).join('') : `<tr><td colspan="5" class="p-6 text-center text-slate-400">Bildirishnomalar tarixi bo‘sh</td></tr>`;
+
+        const tList = document.getElementById('adm-tips-list');
+        tList.innerHTML = (d.tips || []).map(t => `
+          <div class="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-xs">
+            <div>
+              <div class="font-bold text-slate-800 dark:text-slate-100">[${t.category}] ${t.title}</div>
+              <div class="text-slate-500 mt-1">${t.content}</div>
+            </div>
+            <button onclick="toggleFinancialTip(${t.id}, ${!t.is_active})"
+              class="shrink-0 px-3 py-1.5 rounded-lg font-bold ${t.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+              ${t.is_active ? 'Faol' : 'Nofaol'}
+            </button>
+          </div>
+        `).join('');
+      } catch (e) { console.error(e); }
+    }
+
+    async function sendAdminTestNotifFromTab() {
+      const uid = document.getElementById('notif-tab-uid').value.trim();
+      const ntype = document.getElementById('notif-tab-type').value;
+      const custom = document.getElementById('notif-tab-custom').value.trim();
+      const st = document.getElementById('notif-tab-status');
+      if (!uid) {
+        st.textContent = "Iltimos, Telegram User ID kiriting.";
+        st.className = "text-xs font-medium text-red-500";
+        return;
+      }
+      st.textContent = "Yuborilmoqda...";
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/notifications/test`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${adminToken}` },
+          body: JSON.stringify({ user_id: uid, notification_type: ntype, custom_message: custom || null })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          st.textContent = "✅ Test bildirishnoma yuborildi!";
+          st.className = "text-xs font-medium text-emerald-600";
+          loadAdminNotificationsData();
+        } else {
+          st.textContent = "❌ " + (data.detail || "Yuborilmadi");
+          st.className = "text-xs font-medium text-red-500";
+        }
+      } catch (e) {
+        st.textContent = "❌ Tarmoq xatosi";
+        st.className = "text-xs font-medium text-red-500";
+      }
+    }
+
+    async function addFinancialTip() {
+      const category = document.getElementById('tip-new-category').value;
+      const title = document.getElementById('tip-new-title').value.trim();
+      const content = document.getElementById('tip-new-content').value.trim();
+      if (!title || !content) return alert("Sarlavha va matnni kiriting!");
+      const res = await fetch(`${API_BASE}/api/admin/notifications/tips`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${adminToken}` },
+        body: JSON.stringify({ category, title, content })
+      });
+      if (res.ok) {
+        document.getElementById('tip-new-title').value = '';
+        document.getElementById('tip-new-content').value = '';
+        loadAdminNotificationsData();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.detail || "Xatolik");
+      }
+    }
+
+    async function toggleFinancialTip(id, nextState) {
+      const res = await fetch(`${API_BASE}/api/admin/notifications/tips/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${adminToken}` },
+        body: JSON.stringify({ is_active: nextState })
+      });
+      if (res.ok) loadAdminNotificationsData();
+    }
+
+    async function runAdminNotifTick() {
+      const res = await fetch(`${API_BASE}/api/admin/notifications/run-tick`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${adminToken}` }
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        alert(`Scheduler tekshiruvi tugadi: yuborildi=${d.stats?.sent || 0}, o'tkazib yuborildi=${d.stats?.skipped || 0}`);
+        loadAdminNotificationsData();
+      }
     }
 
     // Audit Logs

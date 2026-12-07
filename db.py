@@ -1573,6 +1573,164 @@ def get_pending_payments_due_on(target_date_str: str) -> List[Dict[str, Any]]:
         return [dict(zip(cols, r)) for r in rows]
 
 
+def get_admin_plans_overview(limit: int = 50) -> Dict[str, Any]:
+    """Admin panel uchun barcha foydalanuvchilarning Rejalar statistikasi."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT g.id, g.user_id, COALESCE(u.first_name, g.user_id), g.name, g.category,
+                   g.target_amount, g.initial_amount, g.end_date
+            FROM savings_goals g
+            LEFT JOIN users u ON u.telegram_id = g.user_id
+            ORDER BY g.id DESC LIMIT %s
+        """ % (int(limit),))
+        goals = [
+            {
+                "id": r[0], "user_id": r[1], "user_name": r[2], "name": r[3], "category": r[4],
+                "target_amount": float(r[5] or 0), "initial_amount": float(r[6] or 0), "end_date": str(r[7] or ""),
+            }
+            for r in cur.fetchall()
+        ]
+
+        cur.execute("""
+            SELECT d.id, d.user_id, COALESCE(u.first_name, d.user_id), d.person_name,
+                   d.debt_type, d.amount, d.due_date, d.status
+            FROM debts d
+            LEFT JOIN users u ON u.telegram_id = d.user_id
+            ORDER BY d.id DESC LIMIT %s
+        """ % (int(limit),))
+        debts = [
+            {
+                "id": r[0], "user_id": r[1], "user_name": r[2], "person_name": r[3],
+                "debt_type": r[4], "amount": float(r[5] or 0), "due_date": str(r[6] or ""), "status": r[7],
+            }
+            for r in cur.fetchall()
+        ]
+
+        cur.execute("""
+            SELECT p.id, p.user_id, COALESCE(u.first_name, p.user_id), p.name,
+                   p.category, p.amount, p.pay_date, p.repeat_interval, p.status
+            FROM scheduled_payments p
+            LEFT JOIN users u ON u.telegram_id = p.user_id
+            ORDER BY p.id DESC LIMIT %s
+        """ % (int(limit),))
+        payments = [
+            {
+                "id": r[0], "user_id": r[1], "user_name": r[2], "name": r[3],
+                "category": r[4], "amount": float(r[5] or 0), "pay_date": str(r[6] or ""),
+                "repeat_interval": r[7], "status": r[8],
+            }
+            for r in cur.fetchall()
+        ]
+
+        cur.execute("SELECT COUNT(*), COALESCE(SUM(target_amount), 0), COALESCE(SUM(initial_amount), 0) FROM savings_goals")
+        g_cnt, g_target, g_saved = cur.fetchone()
+        cur.execute("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM debts WHERE status = 'active'")
+        d_cnt, d_total = cur.fetchone()
+        cur.execute("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM scheduled_payments WHERE status = 'pending'")
+        p_cnt, p_total = cur.fetchone()
+        cur.execute("SELECT COUNT(*) FROM budgets")
+        b_cnt = cur.fetchone()[0]
+
+        return {
+            "summary": {
+                "goals_count": int(g_cnt or 0),
+                "goals_target_total": float(g_target or 0),
+                "goals_saved_total": float(g_saved or 0),
+                "active_debts_count": int(d_cnt or 0),
+                "active_debts_total": float(d_total or 0),
+                "pending_payments_count": int(p_cnt or 0),
+                "pending_payments_total": float(p_total or 0),
+                "budgets_count": int(b_cnt or 0),
+            },
+            "goals": goals,
+            "debts": debts,
+            "payments": payments,
+        }
+
+
+def get_admin_notifications_overview(limit: int = 80) -> Dict[str, Any]:
+    """Admin panel uchun bildirishnomalar loglari, statistikasi va moliyaviy maslahatlar."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT status, COUNT(*) FROM notification_logs GROUP BY status")
+        status_counts = {str(r[0]): int(r[1]) for r in cur.fetchall()}
+
+        cur.execute("SELECT COUNT(*) FROM scheduled_notifications WHERE status = 'pending'")
+        pending_queue = int(cur.fetchone()[0] or 0)
+
+        cur.execute(f"""
+            SELECT l.id, l.user_id, COALESCE(u.first_name, l.user_id), l.notification_type,
+                   l.title, l.status, l.error_message, l.sent_at, l.created_at
+            FROM notification_logs l
+            LEFT JOIN users u ON u.telegram_id = l.user_id
+            ORDER BY l.id DESC
+            LIMIT {int(limit)}
+        """)
+        logs = [
+            {
+                "id": r[0],
+                "user_id": r[1],
+                "user_name": r[2],
+                "notification_type": r[3],
+                "title": r[4],
+                "status": r[5],
+                "error_message": r[6] or "",
+                "sent_at": str(r[7]) if r[7] else None,
+                "created_at": str(r[8]) if r[8] else None,
+            }
+            for r in cur.fetchall()
+        ]
+
+        cur.execute("SELECT id, category, title, content, is_active, created_at FROM financial_tips ORDER BY id DESC")
+        tips = [
+            {
+                "id": r[0],
+                "category": r[1],
+                "title": r[2],
+                "content": r[3],
+                "is_active": bool(r[4]),
+                "created_at": str(r[5]) if r[5] else None,
+            }
+            for r in cur.fetchall()
+        ]
+
+        return {
+            "stats": {
+                "sent": status_counts.get("sent", 0),
+                "blocked": status_counts.get("blocked", 0),
+                "failed": status_counts.get("failed", 0),
+                "pending": status_counts.get("pending", 0),
+                "pending_queue": pending_queue,
+                "active_tips": len([t for t in tips if t["is_active"]]),
+            },
+            "logs": logs,
+            "tips": tips,
+        }
+
+
+def add_financial_tip(category: str, title: str, content: str) -> Dict[str, Any]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        active_val = True if IS_POSTGRES else 1
+        cur.execute(
+            f"INSERT INTO financial_tips (category, title, content, is_active) VALUES ({ph}, {ph}, {ph}, {ph})",
+            (category.strip(), title.strip(), content.strip(), active_val),
+        )
+        tip_id = cur.lastrowid if not IS_POSTGRES else cur.execute("SELECT LASTVAL()").fetchone()[0]
+        return {"id": tip_id, "category": category, "title": title, "content": content, "is_active": True}
+
+
+def toggle_financial_tip(tip_id: int, is_active: bool) -> bool:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        val = bool(is_active) if IS_POSTGRES else (1 if is_active else 0)
+        cur.execute(f"UPDATE financial_tips SET is_active = {ph} WHERE id = {ph}", (val, int(tip_id)))
+        return cur.rowcount > 0
+
+
 # Avtomatik ishga tushganda jadvallarni tekshirib tayyorlash
 init_db()
 init_default_admin()

@@ -326,3 +326,24 @@ def test_blocked_bot_and_admin_test_endpoint(monkeypatch):
     )
     assert r_admin.status_code == 200
     assert r_admin.json()["success"] is True
+
+    # Yangi admin overview & plans-stats & tips endpointlari
+    r_plans = client.get("/api/admin/plans-stats", headers={"Authorization": f"Bearer {admin_token}"})
+    assert r_plans.status_code == 200
+    assert "summary" in r_plans.json()
+
+    r_notif_ov = client.get("/api/admin/notifications/overview", headers={"Authorization": f"Bearer {admin_token}"})
+    assert r_notif_ov.status_code == 200
+    assert r_notif_ov.json()["stats"]["sent"] >= 1
+    assert len(r_notif_ov.json()["tips"]) >= 10
+
+    r_tip = client.post(
+        "/api/admin/notifications/tips",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"category": "Jamg‘arma", "title": "Test maslahat", "content": "Har oy tejang."},
+    )
+    assert r_tip.status_code == 200
+    assert r_tip.json()["tip"]["title"] == "Test maslahat"
+
+    r_tx = client.get("/api/admin/transactions", headers={"Authorization": f"Bearer {admin_token}"})
+    assert r_tx.status_code == 200

@@ -3,6 +3,7 @@ from datetime import date
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, HTTPException, UploadFile, File, Header, Query, Depends, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -141,6 +142,14 @@ class AdminTestNotificationRequest(BaseModel):
     user_id: str
     notification_type: Optional[str] = "test"
     custom_message: Optional[str] = None
+
+class FinancialTipCreateRequest(BaseModel):
+    category: str
+    title: str
+    content: str
+
+class FinancialTipToggleRequest(BaseModel):
+    is_active: bool
 
 # ---------------------------------------------------------------------------
 # Xavfsiz Autentifikatsiya Dependency'lari
@@ -834,6 +843,8 @@ def api_admin_dashboard_stats(authorization: Optional[str] = Header(None)):
     sources_count = tx_df["source"].value_counts().to_dict() if not tx_df.empty and "source" in tx_df.columns else {}
     cat_exp = category_expenses(tx_df).to_dict(orient="records") if not tx_df.empty else []
     monthly = monthly_summary(tx_df).to_dict(orient="records") if not tx_df.empty else []
+    plans_data = db.get_admin_plans_overview(limit=10)
+    notif_data = db.get_admin_notifications_overview(limit=10)
 
     return {
         "stats": {
@@ -847,6 +858,8 @@ def api_admin_dashboard_stats(authorization: Optional[str] = Header(None)):
             "bot_status": "Online (Faol)",
             "miniapp_status": "Online (Vercel)"
         },
+        "plans_summary": plans_data["summary"],
+        "notifications_summary": notif_data["stats"],
         "sources": sources_count,
         "category_expenses": cat_exp,
         "monthly_summary": monthly,
@@ -959,9 +972,82 @@ def api_reset_database(authorization: Optional[str] = Header(None)):
     return {"success": True, "message": "Barcha foydalanuvchilar va ma'lumotlar tozalandi"}
 
 
+@app.get("/api/admin/transactions")
+def api_admin_transactions(
+    authorization: Optional[str] = Header(None),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    get_current_admin(authorization)
+    df = db.load_data(user_id=None).head(limit)
+    return df.to_dict(orient="records")
+
+
+@app.get("/api/admin/plans-stats")
+def api_admin_plans_stats(
+    authorization: Optional[str] = Header(None),
+    limit: int = Query(50, ge=1, le=200),
+):
+    get_current_admin(authorization)
+    return {"success": True, **db.get_admin_plans_overview(limit=limit)}
+
+
+@app.get("/api/admin/notifications/overview")
+def api_admin_notifications_overview(
+    authorization: Optional[str] = Header(None),
+    limit: int = Query(80, ge=1, le=300),
+):
+    get_current_admin(authorization)
+    return {"success": True, **db.get_admin_notifications_overview(limit=limit)}
+
+
+@app.post("/api/admin/notifications/tips")
+def api_admin_add_financial_tip(
+    req: FinancialTipCreateRequest,
+    authorization: Optional[str] = Header(None),
+):
+    admin = get_current_admin(authorization)
+    if not req.category.strip() or not req.title.strip() or not req.content.strip():
+        raise HTTPException(status_code=400, detail="Kategoriya, sarlavha va matn to‘ldirilishi shart")
+    tip = db.add_financial_tip(req.category, req.title, req.content)
+    db.add_audit_log(admin["id"], admin["sub"], "ADD_FINANCIAL_TIP", details=f"Tip #{tip['id']}: {req.title}")
+    return {"success": True, "tip": tip}
+
+
+@app.patch("/api/admin/notifications/tips/{tip_id}")
+def api_admin_toggle_financial_tip(
+    tip_id: int,
+    req: FinancialTipToggleRequest,
+    authorization: Optional[str] = Header(None),
+):
+    admin = get_current_admin(authorization)
+    ok = db.toggle_financial_tip(tip_id, req.is_active)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Maslahat topilmadi")
+    db.add_audit_log(admin["id"], admin["sub"], "TOGGLE_FINANCIAL_TIP", details=f"Tip #{tip_id} active={req.is_active}")
+    return {"success": True}
+
+
+@app.post("/api/admin/notifications/run-tick")
+def api_admin_run_notifications_tick(authorization: Optional[str] = Header(None)):
+    admin = get_current_admin(authorization)
+    stats = notifications_service.run_scheduled_notifications_tick()
+    db.add_audit_log(admin["id"], admin["sub"], "RUN_NOTIFICATIONS_TICK", details=str(stats))
+    return {"success": True, "stats": stats}
+
+
 # Static fayllarni ulash (Mini App va Admin static versiyasi uchun)
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 static_dir = os.path.join(APP_DIR, "static")
+admin_index_path = os.path.join(static_dir, "admin", "index.html")
+
+
+@app.get("/admin")
+def serve_admin_panel():
+    if os.path.exists(admin_index_path):
+        return FileResponse(admin_index_path)
+    raise HTTPException(status_code=404, detail="Admin panel topilmadi")
+
+
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static_files")
     app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
