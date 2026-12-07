@@ -143,6 +143,26 @@ def test_bot_and_miniapp_sync():
     assert res_get["daily_report_enabled"] is True
     assert res_get["daily_report_time"] == "21:30"
 
+    # Bot -> Backend HMAC sinxronizatsiya sarlavhalari bilan tranzaksiya yuborish
+    sync_headers = auth.create_bot_sync_headers("2001")
+    tx_resp = client.post(
+        "/api/transactions",
+        headers=sync_headers,
+        json={"amount": 50000, "type": "expense", "category": "Oziq-ovqat", "description": "Tushlik"},
+    )
+    assert tx_resp.status_code == 200
+    assert tx_resp.json()["success"] is True
+
+    # Soxta Bot Sync imzosi rad etilishi shart
+    bad_sync = dict(sync_headers)
+    bad_sync["X-Bot-Sync-Sig"] = "0" * 64
+    tx_bad = client.post(
+        "/api/transactions",
+        headers=bad_sync,
+        json={"amount": 50000, "type": "expense", "category": "Oziq-ovqat"},
+    )
+    assert tx_bad.status_code == 401
+
 
 def test_financial_report_real_calculations():
     db.register_or_update_user("3001", first_name="Dilnoza", username="dilnoza")

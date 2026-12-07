@@ -147,3 +147,46 @@ def verify_jwt_token(token: str) -> Optional[dict]:
         return payload
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------------------
+# Bot -> Backend Sinxronizatsiyasi uchun HMAC-SHA256 Imzo
+# ---------------------------------------------------------------------------
+def create_bot_sync_headers(user_id: str, bot_token: Optional[str] = None) -> Dict[str, str]:
+    """Lokal botdan Render backendiga xavfsiz tranzaksiya yuborish uchun HMAC imzo yaratadi."""
+    token = bot_token or os.environ.get("TELEGRAM_BOT_TOKEN", DEFAULT_BOT_TOKEN)
+    if not token:
+        return {}
+    ts = str(int(time.time()))
+    uid = str(user_id).strip()
+    key = hashlib.sha256(f"hamyon_bot_sync:{token}".encode("utf-8")).digest()
+    sig = hmac.new(key, f"{uid}:{ts}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return {
+        "X-Bot-Sync-Uid": uid,
+        "X-Bot-Sync-Ts": ts,
+        "X-Bot-Sync-Sig": sig,
+    }
+
+
+def verify_bot_sync_headers(
+    uid: Optional[str],
+    ts: Optional[str],
+    sig: Optional[str],
+    bot_token: Optional[str] = None,
+    max_age_seconds: int = 300,
+) -> bool:
+    if not uid or not ts or not sig:
+        return False
+    token = bot_token or os.environ.get("TELEGRAM_BOT_TOKEN", DEFAULT_BOT_TOKEN)
+    if not token:
+        return False
+    try:
+        ts_int = int(ts)
+    except ValueError:
+        return False
+    if abs(int(time.time()) - ts_int) > max_age_seconds:
+        return False
+
+    key = hashlib.sha256(f"hamyon_bot_sync:{token}".encode("utf-8")).digest()
+    expected = hmac.new(key, f"{str(uid).strip()}:{ts}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig.strip())

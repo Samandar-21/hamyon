@@ -28,6 +28,7 @@ from telegram.ext import (
 
 import db
 import notifications_service
+from auth import create_bot_sync_headers
 from wallet_analytics import build_daily_digest, get_dashboard_metrics
 from wallet_utils import parse_amount, parse_quick_entry
 
@@ -103,27 +104,37 @@ def _sync_tx_to_render(
                 "tx_date": tx_date,
                 "source": source,
             }).encode("utf-8")
-            url = f"{api_url}/api/transactions?telegram_id={urllib.parse.quote(str(tg_id))}"
+            url = f"{api_url}/api/transactions"
+            headers = {
+                "Content-Type": "application/json",
+                "User-Agent": "HAMYON_Bot",
+                **create_bot_sync_headers(str(tg_id)),
+            }
             req = urllib.request.Request(
                 url,
                 data=payload,
-                headers={"Content-Type": "application/json", "User-Agent": "HAMYON_Bot"},
+                headers=headers,
                 method="POST",
             )
             try:
                 urllib.request.urlopen(req, timeout=8)
             except urllib.error.HTTPError as he:
-                if he.code == 401:
+                if he.code in (401, 404):
                     _sync_to_render(tg_id, user_name, username=username)
+                    headers2 = {
+                        "Content-Type": "application/json",
+                        "User-Agent": "HAMYON_Bot",
+                        **create_bot_sync_headers(str(tg_id)),
+                    }
                     req2 = urllib.request.Request(
                         url,
                         data=payload,
-                        headers={"Content-Type": "application/json", "User-Agent": "HAMYON_Bot"},
+                        headers=headers2,
                         method="POST",
                     )
                     urllib.request.urlopen(req2, timeout=8)
         except Exception as e:
-            logger.debug(f"Render tx sync warning: {e}")
+            logger.warning(f"Render tx sync warning: {e}")
 
     import threading
     threading.Thread(target=_worker, daemon=True).start()

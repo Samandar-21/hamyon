@@ -13,6 +13,7 @@ from auth import (
     verify_telegram_init_data,
     create_jwt_token,
     verify_jwt_token,
+    verify_bot_sync_headers,
     DEFAULT_BOT_TOKEN,
 )
 from wallet_analytics import (
@@ -157,12 +158,16 @@ class FinancialTipToggleRequest(BaseModel):
 def get_current_user_id(
     authorization: Optional[str] = Header(None),
     x_telegram_init_data: Optional[str] = Header(None),
+    x_bot_sync_uid: Optional[str] = Header(None),
+    x_bot_sync_ts: Optional[str] = Header(None),
+    x_bot_sync_sig: Optional[str] = Header(None),
     user_id_query: Optional[str] = Query(None, alias="telegram_id")
 ) -> str:
     """
     Mini App va API so'rovlarini xavfsiz autentifikatsiya qiladi.
     1. Authorization: Bearer <jwt_token>
     2. X-Telegram-Init-Data: <raw_init_data> (HMAC-SHA256 tekshiruv)
+    3. X-Bot-Sync-* sarlavhalari (Bot -> Render backend sinxronizatsiyasi)
     """
     # 1. Bearer JWT tekshirish
     if authorization and authorization.startswith("Bearer "):
@@ -186,6 +191,14 @@ def get_current_user_id(
             )
             return uid
         raise HTTPException(status_code=401, detail=f"Telegram initData xato: {msg}")
+
+    # 3. Lokal bot sinxronizatsiyasi (HMAC-SHA256 bilan tasdiqlangan)
+    if x_bot_sync_sig and verify_bot_sync_headers(x_bot_sync_uid, x_bot_sync_ts, x_bot_sync_sig):
+        uid = str(x_bot_sync_uid).strip()
+        if not db.user_exists(uid):
+            db.register_or_update_user(telegram_id=uid, first_name="Foydalanuvchi")
+        db.update_user_activity(uid)
+        return uid
 
     # 3. Faqat rivojlantirish muhitida (ALLOW_DEV_AUTH=true) va production bo'lmaganda ruxsat etiladi
     is_prod = os.environ.get("ENVIRONMENT", "").lower() == "production"
