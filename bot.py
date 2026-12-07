@@ -117,7 +117,7 @@ def _sync_tx_to_render(
                 method="POST",
             )
             try:
-                urllib.request.urlopen(req, timeout=8)
+                urllib.request.urlopen(req, timeout=20)
             except urllib.error.HTTPError as he:
                 if he.code in (401, 404):
                     _sync_to_render(tg_id, user_name, username=username)
@@ -132,7 +132,7 @@ def _sync_tx_to_render(
                         headers=headers2,
                         method="POST",
                     )
-                    urllib.request.urlopen(req2, timeout=8)
+                    urllib.request.urlopen(req2, timeout=20)
         except Exception as e:
             logger.warning(f"Render tx sync warning: {e}")
 
