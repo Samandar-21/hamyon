@@ -658,12 +658,28 @@ def get_all_users() -> List[Dict[str, Any]]:
 
 
 def delete_all_users() -> None:
-    """Barcha foydalanuvchilar, tranzaksiyalar va byudjetlarni tozalash (to'liq reset)."""
+    """Barcha foydalanuvchilar va ularga tegishli barcha moliyaviy/bildirishnoma ma'lumotlarini tozalash."""
+    user_tables = [
+        "savings_transactions",
+        "savings_goals",
+        "debt_payments",
+        "debts",
+        "scheduled_payments",
+        "notifications",
+        "notification_logs",
+        "scheduled_notifications",
+        "notification_settings",
+        "transactions",
+        "budgets",
+        "users",
+    ]
     with get_db() as conn:
         cur = conn.cursor()
-        cur.execute("DELETE FROM transactions")
-        cur.execute("DELETE FROM budgets")
-        cur.execute("DELETE FROM users")
+        for tbl in user_tables:
+            try:
+                cur.execute(f"DELETE FROM {tbl}")
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------
