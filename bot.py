@@ -86,7 +86,11 @@ def _sync_tx_to_render(
     username: str = "",
 ) -> None:
     """Lokal botda kiritilgan tranzaksiyani Render API bazasiga ham sinxronlaydi."""
-    if os.environ.get("RENDER"):
+    if (
+        os.environ.get("RENDER")
+        or os.environ.get("ENVIRONMENT", "").lower() == "production"
+        or os.environ.get("DISABLE_RENDER_SYNC", "").lower() == "true"
+    ):
         return
 
     def _worker():
