@@ -74,6 +74,18 @@ def _sync_to_render(tg_id: str, name: str, phone: str = "", username: str = "") 
         logger.debug(f"Render user sync warning: {e}")
 
 
+_REMOTE_TX_MAP: dict[tuple[str, int], int] = {}
+_SYNC_EVENTS: dict[tuple[str, int], "threading.Event"] = {}
+
+
+def _is_external_sync_disabled() -> bool:
+    return bool(
+        os.environ.get("RENDER")
+        or os.environ.get("ENVIRONMENT", "").lower() == "production"
+        or os.environ.get("DISABLE_RENDER_SYNC", "").lower() == "true"
+    )
+
+
 def _sync_tx_to_render(
     tg_id: str,
     amount: float,
@@ -84,14 +96,16 @@ def _sync_tx_to_render(
     source: str,
     user_name: str = "",
     username: str = "",
+    local_tx_id: int | None = None,
 ) -> None:
     """Lokal botda kiritilgan tranzaksiyani Render API bazasiga ham sinxronlaydi."""
-    if (
-        os.environ.get("RENDER")
-        or os.environ.get("ENVIRONMENT", "").lower() == "production"
-        or os.environ.get("DISABLE_RENDER_SYNC", "").lower() == "true"
-    ):
+    if _is_external_sync_disabled():
         return
+
+    import threading
+    ev = threading.Event()
+    if local_tx_id is not None:
+        _SYNC_EVENTS[(str(tg_id), int(local_tx_id))] = ev
 
     def _worker():
         try:
@@ -114,14 +128,11 @@ def _sync_tx_to_render(
                 "User-Agent": "HAMYON_Bot",
                 **create_bot_sync_headers(str(tg_id)),
             }
-            req = urllib.request.Request(
-                url,
-                data=payload,
-                headers=headers,
-                method="POST",
-            )
+            req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+            resp_data = None
             try:
-                urllib.request.urlopen(req, timeout=20)
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as he:
                 if he.code in (401, 404):
                     _sync_to_render(tg_id, user_name, username=username)
@@ -130,18 +141,123 @@ def _sync_tx_to_render(
                         "User-Agent": "HAMYON_Bot",
                         **create_bot_sync_headers(str(tg_id)),
                     }
-                    req2 = urllib.request.Request(
-                        url,
-                        data=payload,
-                        headers=headers2,
-                        method="POST",
-                    )
-                    urllib.request.urlopen(req2, timeout=20)
+                    req2 = urllib.request.Request(url, data=payload, headers=headers2, method="POST")
+                    with urllib.request.urlopen(req2, timeout=20) as resp2:
+                        resp_data = json.loads(resp2.read().decode("utf-8"))
+
+            if local_tx_id is not None and isinstance(resp_data, dict) and resp_data.get("id"):
+                _REMOTE_TX_MAP[(str(tg_id), int(local_tx_id))] = int(resp_data["id"])
         except Exception as e:
             logger.warning(f"Render tx sync warning: {e}")
+        finally:
+            ev.set()
 
-    import threading
     threading.Thread(target=_worker, daemon=True).start()
+
+
+def _sync_delete_to_render(tg_id: str, local_tx_id: int, tx_row: dict | None) -> None:
+    """Botda bekor qilingan operatsiyani Render API bazasidan ham o'chiradi."""
+    if _is_external_sync_disabled():
+        return
+
+    try:
+        import urllib.request
+        import urllib.error
+        import json
+
+        key = (str(tg_id), int(local_tx_id))
+        ev = _SYNC_EVENTS.pop(key, None)
+        if ev is not None:
+            ev.wait(timeout=5.0)
+
+        api_url = os.environ.get("RENDER_API_URL", "https://hamyon-acc2.onrender.com").rstrip("/")
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "HAMYON_Bot",
+            **create_bot_sync_headers(str(tg_id)),
+        }
+
+        remote_id = _REMOTE_TX_MAP.pop(key, None)
+        if remote_id:
+            try:
+                req = urllib.request.Request(
+                    f"{api_url}/api/transactions/{remote_id}",
+                    headers=headers,
+                    method="DELETE",
+                )
+                urllib.request.urlopen(req, timeout=15)
+                return
+            except urllib.error.HTTPError as he:
+                if he.code != 404:
+                    raise
+
+        if tx_row:
+            payload = json.dumps({
+                "tx_date": str(tx_row.get("tx_date", "")),
+                "income": float(tx_row.get("income", 0.0)),
+                "expense": float(tx_row.get("expense", 0.0)),
+                "category": str(tx_row.get("category", "")),
+                "description": str(tx_row.get("description", "")),
+            }).encode("utf-8")
+            req_match = urllib.request.Request(
+                f"{api_url}/api/transactions/delete-match",
+                data=payload,
+                headers=headers,
+                method="POST",
+            )
+            urllib.request.urlopen(req_match, timeout=15)
+    except Exception as e:
+        logger.warning(f"Render tx delete sync warning: {e}")
+
+
+def _sync_category_to_render(tg_id: str, local_tx_id: int, tx_row: dict | None, new_category: str) -> None:
+    """Botda o'zgartirilgan kategoriyani Render API bazasida ham yangilaydi."""
+    if _is_external_sync_disabled():
+        return
+
+    try:
+        import urllib.request
+        import json
+
+        key = (str(tg_id), int(local_tx_id))
+        ev = _SYNC_EVENTS.get(key)
+        if ev is not None:
+            ev.wait(timeout=5.0)
+
+        api_url = os.environ.get("RENDER_API_URL", "https://hamyon-acc2.onrender.com").rstrip("/")
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "HAMYON_Bot",
+            **create_bot_sync_headers(str(tg_id)),
+        }
+        remote_id = _REMOTE_TX_MAP.get(key)
+        if remote_id:
+            req = urllib.request.Request(
+                f"{api_url}/api/transactions/{remote_id}/category",
+                data=json.dumps({"category": new_category}).encode("utf-8"),
+                headers=headers,
+                method="PATCH",
+            )
+            urllib.request.urlopen(req, timeout=15)
+            return
+
+        if tx_row:
+            payload = json.dumps({
+                "tx_date": str(tx_row.get("tx_date", "")),
+                "income": float(tx_row.get("income", 0.0)),
+                "expense": float(tx_row.get("expense", 0.0)),
+                "description": str(tx_row.get("description", "")),
+                "category": new_category,
+            }).encode("utf-8")
+            req_match = urllib.request.Request(
+                f"{api_url}/api/transactions/category-match",
+                data=payload,
+                headers=headers,
+                method="PATCH",
+            )
+            urllib.request.urlopen(req_match, timeout=15)
+    except Exception as e:
+        logger.warning(f"Render category sync warning: {e}")
 
 
 def _webapp_url(user_id: str | None = None, user_name: str | None = None) -> str:
@@ -296,7 +412,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             f"👋 *Qaytganingiz bilan, {name}!*\n\n"
             f"HAMYON hisobingiz faol holatda. Sizning barcha ma'lumotlaringiz xavfsiz saqlanmoqda.\n\n"
             f"⚡ *Tezkor kiritish:* Shunchaki xabar yuboring:\n"
-            f"• `45000 tushlik` (chiqim)\n"
+            f"• `50000+` yoki `+50000` (kirim)\n"
+            f"• `50000-` yoki `45000 tushlik` (chiqim)\n"
             f"• `25k taksi` (chiqim)\n"
             f"• `+3.5m oylik` (kirim)\n"
             f"• Click/Payme SMS xabarlari\n\n"
@@ -692,7 +809,8 @@ async def quick_entry_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.effective_message.reply_text(
             "Kiritish formatini tushunmadim 🤔\n\n"
             "Misollar:\n"
-            "• `45000 tushlik` (chiqim)\n"
+            "• `50000+` yoki `+50000` (kirim)\n"
+            "• `50000-` yoki `45000 tushlik` (chiqim)\n"
             "• `25k taksi` (chiqim)\n"
             "• `+3.5m oylik` (kirim)\n"
             "• Yoki Click/Payme SMS xabarlarini to‘g‘ridan-to‘g‘ri yuboring.",
@@ -734,6 +852,7 @@ async def quick_entry_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         source=source,
         user_name=user.first_name or "",
         username=user.username or "",
+        local_tx_id=tx_id,
     )
 
     sign = "↗ Kirim" if tx_type == "income" else "↘ Chiqim"
@@ -777,10 +896,13 @@ async def undo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     await query.answer()
     tx_id = int(query.data.split(":", 1)[1])
-    success = db.delete_transaction(user_id=str(user.id), tx_id=tx_id)
+    tg_id = str(user.id)
+    tx_row = db.get_transaction(user_id=tg_id, tx_id=tx_id)
+    success = db.delete_transaction(user_id=tg_id, tx_id=tx_id)
 
     if success:
-        await query.edit_message_text("❌ Operatsiya bekor qilindi va bazangizdan o‘chirildi.")
+        await asyncio.to_thread(_sync_delete_to_render, tg_id, tx_id, tx_row)
+        await query.edit_message_text("❌ Operatsiya bekor qilindi va ham botdan, ham ilovadan o‘chirildi.")
     else:
         await query.edit_message_text("⚠️ Operatsiya topilmadi yoki avval o‘chirilgan.")
 
@@ -814,8 +936,11 @@ async def set_category_callback(update: Update, context: ContextTypes.DEFAULT_TY
     parts = query.data.split(":")
     tx_id = int(parts[1])
     new_cat = parts[2]
+    tg_id = str(user.id)
+    tx_row = db.get_transaction(user_id=tg_id, tx_id=tx_id)
 
-    db.update_transaction_category(user_id=str(user.id), tx_id=tx_id, category=new_cat)
+    db.update_transaction_category(user_id=tg_id, tx_id=tx_id, category=new_cat)
+    await asyncio.to_thread(_sync_category_to_render, tg_id, tx_id, tx_row, new_cat)
     await query.edit_message_text(f"✅ Kategoriya *{new_cat}* ga o‘zgartirildi.", parse_mode="Markdown")
 
 
@@ -944,6 +1069,7 @@ async def _finalize_transaction(update: Update, context: ContextTypes.DEFAULT_TY
             source="Telegram",
             user_name=user.first_name or "",
             username=user.username or "",
+            local_tx_id=tx_id,
         )
         await update.effective_message.reply_text(
             f"✅ Operatsiya saqlandi!\n{category} · {amount:,.0f} so‘m",

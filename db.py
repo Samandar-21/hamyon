@@ -737,12 +737,115 @@ def add_transaction(
                 raise
 
 
+def get_transaction(user_id: str, tx_id: int) -> Optional[Dict[str, Any]]:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"SELECT id, user_id, tx_date, description, category, income, expense, source FROM transactions WHERE id = {ph} AND user_id = {ph}",
+            (int(tx_id), str(user_id)),
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        return {
+            "id": row[0],
+            "user_id": row[1],
+            "tx_date": str(row[2]),
+            "description": row[3] or "",
+            "category": row[4] or "Boshqa",
+            "income": float(row[5] or 0.0),
+            "expense": float(row[6] or 0.0),
+            "source": row[7] or "",
+        }
+
+
 def delete_transaction(user_id: str, tx_id: int) -> bool:
     """Foydalanuvchining faqat O'Z tranzaksiyasini o'chirishga ruxsat beradi."""
     with get_db() as conn:
         cur = conn.cursor()
         ph = "%s" if IS_POSTGRES else "?"
         cur.execute(f"DELETE FROM transactions WHERE id = {ph} AND user_id = {ph}", (int(tx_id), str(user_id)))
+        return cur.rowcount > 0
+
+
+def delete_matching_transaction(
+    user_id: str,
+    tx_date: str,
+    income: float,
+    expense: float,
+    category: str = "",
+    description: str = "",
+) -> bool:
+    """Botda bekor qilingan tranzaksiyani Render/App bazasidan ham moslab o'chiradi."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"""
+            SELECT id FROM transactions
+            WHERE user_id = {ph}
+              AND CAST(tx_date AS TEXT) = {ph}
+              AND ABS(COALESCE(income, 0) - {ph}) < 0.01
+              AND ABS(COALESCE(expense, 0) - {ph}) < 0.01
+              AND COALESCE(description, '') = {ph}
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (str(user_id), str(tx_date), float(income), float(expense), str(description or "")),
+        )
+        row = cur.fetchone()
+        if not row:
+            cur.execute(
+                f"""
+                SELECT id FROM transactions
+                WHERE user_id = {ph}
+                  AND CAST(tx_date AS TEXT) = {ph}
+                  AND ABS(COALESCE(income, 0) - {ph}) < 0.01
+                  AND ABS(COALESCE(expense, 0) - {ph}) < 0.01
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (str(user_id), str(tx_date), float(income), float(expense)),
+            )
+            row = cur.fetchone()
+        if not row:
+            return False
+        cur.execute(f"DELETE FROM transactions WHERE id = {ph} AND user_id = {ph}", (int(row[0]), str(user_id)))
+        return cur.rowcount > 0
+
+
+def update_matching_transaction_category(
+    user_id: str,
+    tx_date: str,
+    income: float,
+    expense: float,
+    description: str,
+    new_category: str,
+) -> bool:
+    with get_db() as conn:
+        cur = conn.cursor()
+        ph = "%s" if IS_POSTGRES else "?"
+        cur.execute(
+            f"""
+            SELECT id FROM transactions
+            WHERE user_id = {ph}
+              AND CAST(tx_date AS TEXT) = {ph}
+              AND ABS(COALESCE(income, 0) - {ph}) < 0.01
+              AND ABS(COALESCE(expense, 0) - {ph}) < 0.01
+              AND COALESCE(description, '') = {ph}
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (str(user_id), str(tx_date), float(income), float(expense), str(description or "")),
+        )
+        row = cur.fetchone()
+        if not row:
+            return False
+        cur.execute(
+            f"UPDATE transactions SET category = {ph}, updated_at = CURRENT_TIMESTAMP WHERE id = {ph} AND user_id = {ph}",
+            (str(new_category), int(row[0]), str(user_id)),
+        )
         return cur.rowcount > 0
 
 

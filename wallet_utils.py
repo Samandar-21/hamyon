@@ -232,11 +232,32 @@ def parse_quick_entry(text):
                 cat = "Ish haqi" if any(w in sms_lower for w in ["oylik", "maosh", "salary", "stipendiya"]) else "Qo‘shimcha daromad"
             return {"amount": amt, "type": tx_type, "category": cat, "description": desc, "is_sms": True}
 
-    tx_type = "income" if text.startswith("+") else "expense"
-    cleaned = text.lstrip("+-").strip()
+    explicit_sign = None
+    pre_m = re.match(r'^([+-])\s*', text)
+    if pre_m:
+        explicit_sign = pre_m.group(1)
+        cleaned = text[pre_m.end():].strip()
+    else:
+        cleaned = text
+
+    tx_type = "income" if explicit_sign == "+" else "expense"
+
+    def _extract_trailing_sign(after_text: str):
+        """Raqamdan keyin kelgan + yoki - belgisini aniqlaydi (masalan: 50000+, 50000 -, 50k+)."""
+        m_sign = re.match(r'^\s*([+-])(?=\s|$)', after_text)
+        if m_sign:
+            return m_sign.group(1), m_sign.end()
+        return None, 0
+
+    def _extract_leading_sign(before_text: str):
+        """Matn o'rtasidagi raqamdan oldin kelgan + yoki - belgisini aniqlaydi (masalan: oylik +50000)."""
+        m_sign = re.search(r'(?:^|\s)([+-])\s*$', before_text)
+        if m_sign:
+            return m_sign.group(1), m_sign.start(1)
+        return None, None
 
     # --- Number extraction ---
-    # Step 1: Handle decimal + suffix first: e.g. "3.5m", "1.5k", "2.5 ming"
+    # Step 1: Handle decimal + suffix first: e.g. "3.5m", "1.5k", "2.5 ming", "3.5m+"
     dec_re = re.compile(
         r'(?<!\d)(\d+[.,]\d+)\s*(k|к|ming|минг|mln|млн|million|миллион|m|м)\b',
         re.IGNORECASE,
@@ -254,9 +275,24 @@ def parse_quick_entry(text):
             elif suffix in ["m", "м", "mln", "млн", "million", "миллион"]:
                 val *= 1000000
             s, e = dm.span()
+            trail_sign, trail_len = _extract_trailing_sign(cleaned[e:])
+            if trail_sign and explicit_sign is None:
+                explicit_sign = trail_sign
+                e += trail_len
+            if explicit_sign is None:
+                lead_sign, lead_pos = _extract_leading_sign(cleaned[:s])
+                if lead_sign:
+                    explicit_sign = lead_sign
+                    s = lead_pos
+
+            if explicit_sign == "+":
+                tx_type = "income"
+            elif explicit_sign == "-":
+                tx_type = "expense"
+
             amt = val
             desc = re.sub(r'\s+', ' ', (cleaned[:s] + " " + cleaned[e:]).strip())
-            if any(w in desc.lower() for w in ["oylik", "maosh", "salary", "stipendiya", "avans", "bonus", "daromad", "kirim", "tushdi"]):
+            if explicit_sign is None and any(w in desc.lower() for w in ["oylik", "maosh", "salary", "stipendiya", "avans", "bonus", "daromad", "kirim", "tushdi"]):
                 tx_type = "income"
             if not desc:
                 desc = "Daromad" if tx_type == "income" else "Xarajat"
@@ -312,10 +348,25 @@ def parse_quick_entry(text):
     if best_val is None:
         return None
 
+    trail_sign, trail_len = _extract_trailing_sign(cleaned[best_end:])
+    if trail_sign and explicit_sign is None:
+        explicit_sign = trail_sign
+        best_end += trail_len
+    if explicit_sign is None:
+        lead_sign, lead_pos = _extract_leading_sign(cleaned[:best_start])
+        if lead_sign:
+            explicit_sign = lead_sign
+            best_start = lead_pos
+
+    if explicit_sign == "+":
+        tx_type = "income"
+    elif explicit_sign == "-":
+        tx_type = "expense"
+
     amt = best_val
     desc = re.sub(r'\s+', ' ', (cleaned[:best_start] + " " + cleaned[best_end:]).strip())
 
-    if any(w in desc.lower() for w in ["oylik", "maosh", "salary", "stipendiya", "avans", "bonus", "daromad", "kirim", "tushdi"]):
+    if explicit_sign is None and any(w in desc.lower() for w in ["oylik", "maosh", "salary", "stipendiya", "avans", "bonus", "daromad", "kirim", "tushdi"]):
         tx_type = "income"
     if not desc:
         desc = "Daromad" if tx_type == "income" else "Xarajat"

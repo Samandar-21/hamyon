@@ -152,6 +152,20 @@ class FinancialTipCreateRequest(BaseModel):
 class FinancialTipToggleRequest(BaseModel):
     is_active: bool
 
+class TransactionMatchDeleteRequest(BaseModel):
+    tx_date: str
+    income: float = 0.0
+    expense: float = 0.0
+    category: Optional[str] = ""
+    description: Optional[str] = ""
+
+class TransactionMatchCategoryRequest(BaseModel):
+    tx_date: str
+    income: float = 0.0
+    expense: float = 0.0
+    description: Optional[str] = ""
+    category: str
+
 # ---------------------------------------------------------------------------
 # Xavfsiz Autentifikatsiya Dependency'lari
 # ---------------------------------------------------------------------------
@@ -400,6 +414,38 @@ def api_delete_transactions_by_period(
         raise HTTPException(status_code=400, detail="Noto‘g‘ri davr tanlandi (day, week, month, all)")
     deleted_count = db.delete_transactions_by_period(user_id=user_id, period=period)
     return {"success": True, "deleted_count": deleted_count, "period": period}
+
+
+@app.post("/api/transactions/delete-match")
+def api_delete_matching_transaction(
+    req: TransactionMatchDeleteRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    deleted = db.delete_matching_transaction(
+        user_id=user_id,
+        tx_date=req.tx_date,
+        income=req.income,
+        expense=req.expense,
+        category=req.category or "",
+        description=req.description or "",
+    )
+    return {"success": True, "deleted": deleted}
+
+
+@app.patch("/api/transactions/category-match")
+def api_update_matching_category(
+    req: TransactionMatchCategoryRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    updated = db.update_matching_transaction_category(
+        user_id=user_id,
+        tx_date=req.tx_date,
+        income=req.income,
+        expense=req.expense,
+        description=req.description or "",
+        new_category=req.category,
+    )
+    return {"success": True, "updated": updated}
 
 
 @app.delete("/api/transactions/{tx_id}")

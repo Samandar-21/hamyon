@@ -367,3 +367,73 @@ def test_blocked_bot_and_admin_test_endpoint(monkeypatch):
 
     r_tx = client.get("/api/admin/transactions", headers={"Authorization": f"Bearer {admin_token}"})
     assert r_tx.status_code == 200
+
+
+def test_quick_entry_plus_minus_and_undo_sync():
+    from wallet_utils import parse_quick_entry
+
+    # Summa + va - belgilari bilan (oldindan va keyindan)
+    p1 = parse_quick_entry("50000+")
+    assert p1["amount"] == 50000.0 and p1["type"] == "income"
+
+    p2 = parse_quick_entry("50000-")
+    assert p2["amount"] == 50000.0 and p2["type"] == "expense"
+
+    p3 = parse_quick_entry("120 000 + oylik")
+    assert p3["amount"] == 120000.0 and p3["type"] == "income" and p3["category"] == "Ish haqi"
+
+    p4 = parse_quick_entry("35k- tushlik")
+    assert p4["amount"] == 35000.0 and p4["type"] == "expense" and p4["category"] == "Oziq-ovqat"
+
+    p5 = parse_quick_entry("-50000 oylik")
+    assert p5["amount"] == 50000.0 and p5["type"] == "expense"
+
+    p6 = parse_quick_entry("+2.5m")
+    assert p6["amount"] == 2500000.0 and p6["type"] == "income"
+
+    # Bot undo -> API delete-match va category-match sinxronizatsiyasi
+    client = TestClient(api.app)
+    db.register_or_update_user("7001", first_name="Otabek", username="otabek")
+    sync_headers = auth.create_bot_sync_headers("7001")
+
+    add_r = client.post(
+        "/api/transactions",
+        headers=sync_headers,
+        json={
+            "amount": 75000,
+            "type": "expense",
+            "category": "Oziq-ovqat",
+            "description": "Kechki ovqat",
+            "tx_date": "2026-12-08",
+        },
+    )
+    assert add_r.status_code == 200
+    assert len(db.load_data("7001")) == 1
+
+    cat_r = client.patch(
+        "/api/transactions/category-match",
+        headers=sync_headers,
+        json={
+            "tx_date": "2026-12-08",
+            "income": 0.0,
+            "expense": 75000.0,
+            "description": "Kechki ovqat",
+            "category": "Xaridlar",
+        },
+    )
+    assert cat_r.status_code == 200 and cat_r.json()["updated"] is True
+    assert db.load_data("7001").iloc[0]["category"] == "Xaridlar"
+
+    del_r = client.post(
+        "/api/transactions/delete-match",
+        headers=sync_headers,
+        json={
+            "tx_date": "2026-12-08",
+            "income": 0.0,
+            "expense": 75000.0,
+            "category": "Xaridlar",
+            "description": "Kechki ovqat",
+        },
+    )
+    assert del_r.status_code == 200 and del_r.json()["deleted"] is True
+    assert len(db.load_data("7001")) == 0
